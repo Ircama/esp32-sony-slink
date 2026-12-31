@@ -6,10 +6,11 @@ set -euo pipefail
 T="${1:?usage: tools/ci_build.sh <esp32c3|esp32c5|esp32c6|esp32h2|esp32s3>}"
 cd "$(dirname "$0")/.."
 git config --global --add safe.directory "$PWD" 2>/dev/null || true        # the version string comes from "git describe"
+V="$(git describe --tags --always --dirty)"                                # read now: the next line removes a tracked file, which made every release "-dirty"
 rm -rf build sdkconfig dependencies.lock                                    # one clean build per chip; the component versions are resolved afresh
 python tools/gen_web.py                                                     # main/web_page.c from main/web/
-idf.py set-target "$T"
-idf.py build
+idf.py -DPROJECT_VER="$V" set-target "$T"
+idf.py -DPROJECT_VER="$V" build
 idf.py merge-bin -o "$PWD/build/factory.bin"     # idf.py runs it inside build/, so the path must be absolute
 mkdir -p out
 cp build/esp32c3_slink.bin "out/slink-$T.bin"

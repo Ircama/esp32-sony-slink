@@ -6,7 +6,10 @@ if(DEFINED ENV{SLINK_MATTER} AND DEFINED ENV{ESP_MATTER_PATH})
     set(ESP_MATTER_PATH $ENV{ESP_MATTER_PATH})
     set(MATTER_SDK_PATH ${ESP_MATTER_PATH}/connectedhomeip/connectedhomeip)
     set(ENV{ESP_MATTER_DEVICE_PATH} ${ESP_MATTER_PATH}/device_hal/device/esp32s3_devkit_c)
-    set(PROJECT_VER "1.1")
+    execute_process(COMMAND git -C ${CMAKE_CURRENT_LIST_DIR} describe --tags --always OUTPUT_VARIABLE PROJECT_VER OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
+    if(NOT PROJECT_VER)                      # not a git checkout
+        set(PROJECT_VER "v1.1")              # same form as the release tag: the portal compares the two texts
+    endif()
     set(PROJECT_VER_NUMBER 2)
     include($ENV{IDF_PATH}/tools/cmake/project.cmake)
     include(${ESP_MATTER_PATH}/examples/common/cmake_common/components_include.cmake)
