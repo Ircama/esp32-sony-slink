@@ -26,7 +26,33 @@ Interfaces that start at the same time overlap in the measure: on the S3 Matter 
 
 - **ESP32-S3:** the 2 MB PSRAM takes every allocation of 4096 bytes or more (TLS, WiFi / lwIP buffers); the Matter build lowers that threshold to 512 bytes (free RAM 16.0 → 22.7 KB, minimum 8.4 → 12.3 KB). See [`MATTER.md`](MATTER.md).
 - **ESP32-C3** (no PSRAM, [`sdkconfig.defaults.esp32c3`](../sdkconfig.defaults.esp32c3)): the code that ESP-IDF copies into the internal RAM for speed (WiFi, lwIP, FreeRTOS, heap) stays in the flash; WiFi is station only, with fewer and smaller buffers; lwIP is IPv4 only with smaller TCP windows (the number of sockets stays 16: with 10 the portal stopped after `HUE ON`); TLS record buffers are dynamic and the received records are at most 4 KB (**a firmware upload over HTTPS does not work on this chip: use `http://`**); at most 2 HTTPS connections at a time. Result: 7 → 57 KB free with WiFi + portal + Bluetooth.
-- **Everywhere:** task stacks sized from `TASKS` (`slink_cmd` 5 KB, `slink_out` 3.5 KB, `slink_net` 4.5 KB, `slink_blej`, `slink_rx` and `slink_ws` 3 KB), and the BLINK test generator task is created at the first `BLINK` instead of at start-up.
+- **Everywhere:** task stacks sized from `TASKS` (on the chips without PSRAM: `slink_cmd` 5 KB, `slink_out` 3.5 KB, `slink_net` 4.5 KB, `slink_rx` and `slink_ws` 3 KB, `slink_blej` 4 KB), and the BLINK test generator task is created at the first `BLINK` instead of at start-up.
+
+## PSRAM first (`main/mem.h`)
+
+Before this change the S3 had 28 KB of internal RAM free (minimum 18 KB) after 117 hours, with 2.0 MB of PSRAM free out of 2 MB. Every option below falls back to the internal RAM on a board without PSRAM.
+
+| What | Where now |
+|---|---|
+| `malloc` of 512 bytes or more, mbedTLS, NimBLE host | PSRAM (`SPIRAM_MALLOC_ALWAYSINTERNAL=512`, "default" allocators) |
+| mDNS stack and tables | PSRAM (`mem.c` overrides the component's allocators) |
+| Stacks: `httpd` (HTTP 10 KB, HTTPS 14 KB), `slink_ws`, `slink_out`, `slink_cli`, `slink_blej`, `slink_ble`, `slink_oplog`, `slink_tcp`, `slink_slke`, `slink_ssdp`, `slink_blink` | PSRAM |
+| Stacks: `slink_cmd`, `slink_net` (they write the flash), `slink_rx` (bus timing), OTA, certificate generation, ESP-IDF system tasks | internal RAM |
+| JSON and MQTT buffers, web and Bluetooth message buffers | PSRAM |
+
+In the Matter build, esp-matter and CHIP allocate from the PSRAM too (no fallback: Matter does not start without PSRAM) and the volume task has its stack there. On the S3, `slink_net` (5.5 KB), `tcpip` (4.5 KB) and the two `ipc` tasks (2.75 KB) stay in the internal RAM but are wider, now that it has room.
+
+Measured on the S3 with version 1.1: free internal RAM about 124 KB with Matter off and 149 KB with Matter on (Bluetooth UART off), against 28 KB before.
+
+**Rule for new code:** a task with its stack in the PSRAM must not touch the flash (NVS, OTA, partitions): the cache is off during a flash operation and it crashes. Run that call through `mem_run_internal()` (web handlers: register them with `h_flash` in `web.c`), which uses a short-lived task, `slink_flash`, with an internal stack.
+
+Static variables are not moved to the PSRAM (`SPIRAM_ALLOW_BSS_SEG_EXTERNAL_MEMORY`): that option is incompatible with booting a board without PSRAM.
+
+## HTTPS speed
+
+- **CPU and radio boost** (`net_boost()`): from the ClientHello, and at every page or API request over HTTPS, the CPU goes to its maximum (240 MHz on the S3, also in ECO) and maximum modem sleep becomes minimum modem sleep; both go back 30 s after the last one.
+- **Session tickets**, 6 TLS connections with PSRAM (2 on the C3, 3 elsewhere), 24 lwIP sockets (16 on the C3).
+- **S3:** PSRAM at 80 MHz, 16 KB outgoing TLS records, larger TCP window, `ECP_FIXED_POINT_OPTIM`.
 
 ## What the tasks showed
 

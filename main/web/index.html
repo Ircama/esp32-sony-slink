@@ -429,6 +429,7 @@ body.ble .bleonly{display:block}
 .sk.cust input{position:absolute;inset:0;opacity:0;width:100%;height:100%;cursor:pointer;border:0;padding:0}
 .set{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;padding:13px 0;border-top:1px solid var(--line)}
 .ro-card{opacity:.62;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+#tab-set{touch-action:manipulation}              /* no double-tap zoom: three taps unlock the editing */
 #tab-set.unlocking .ro-card{opacity:.85;transition:opacity .7s}
 .ro-card .set,.ro-card .row{pointer-events:none}
 .set:first-of-type{border-top:0;padding-top:2px}
@@ -502,6 +503,10 @@ body.ble .bleonly{display:block}
 .tbar{height:7px;background:var(--line);border-radius:4px;margin-top:4px;min-width:90px}.tbar i{display:block;height:100%;border-radius:4px;background:var(--accent)}
 .tbar.warn i{background:#d9822b}.tbar.bad i{background:#d6453d}
 #taskTbl tr.idle{opacity:.55}
+#taskTbl tr.trow{cursor:pointer}
+#taskTbl tr.tdet td{background:var(--surface2)}
+#taskTbl tr.tdet dl{display:grid;grid-template-columns:auto 1fr;gap:3px 14px;margin:0;padding:2px 6px;font-size:12.5px}
+#taskTbl tr.tdet dt{color:var(--text3)}#taskTbl tr.tdet dd{margin:0;font-variant-numeric:tabular-nums}
 #taskTbl .tmeta{display:none}
 @media (max-width:600px){#taskTbl .tp,#taskTbl .ts{display:none}#taskTbl .tmeta{display:block;color:var(--text3);font-size:12px}#taskTbl td.tn{min-width:9.5em}.tbar{min-width:60px}}
 /* a list that has no values yet (the page has just opened, the device has not answered): a line that says so instead of an empty box */
@@ -907,7 +912,7 @@ body.hxon .hx{display:block}
     <section class="tab" id="tab-set" role="tabpanel">
       <div class="grid two">
         <div class="card span2" id="editBar">
-          <div class="set"><div class="t"><b>Modifica</b><span>Le impostazioni sono in sola lettura: attiva la modifica, o tieni premuto un controllo, per cambiarle</span></div><button class="sw" role="switch" aria-checked="false" id="editSw" aria-label="Modifica"></button></div>
+          <div class="set"><div class="t"><b>Modifica</b><span>Le impostazioni sono in sola lettura: per cambiarle attiva la modifica, tieni premuto un controllo, fai tre click nello stesso punto o premi Ctrl+M (o Ctrl+E)</span></div><button class="sw" role="switch" aria-checked="false" id="editSw" aria-label="Modifica"></button></div>
         </div>
         <div class="card">
           <h2>Dispositivo</h2>
@@ -1158,7 +1163,7 @@ body.hxon .hx{display:block}
 <dialog id="inDlg"><h3 id="inT"></h3><p id="inP"></p><input class="cp" id="inV" style="width:100%;margin-bottom:16px" autocomplete="off"><div class="row"><button class="btn" id="inNo">Annulla</button><button class="btn primary" id="inYes">Conferma</button></div></dialog>
 <dialog id="taskDlg" class="taskdlg"><div class="row" style="justify-content:space-between;align-items:center;margin-bottom:6px"><h3 style="margin:0">Task</h3><button class="btn sm" id="taskClose" type="button">Chiudi</button></div>
   <div id="taskSum" class="hint"></div>
-  <div class="taskwrap"><table id="taskTbl"><thead><tr><th>Task</th><th class="tp">Priorità</th><th>CPU</th><th>Margine stack</th><th class="ts">Stato</th></tr></thead><tbody></tbody></table></div></dialog>
+  <div class="taskwrap"><table id="taskTbl"><thead><tr><th>Task</th><th class="tp">Priorità</th><th>CPU</th><th>Stack usato</th><th class="ts">Stato</th></tr></thead><tbody></tbody></table></div></dialog>
 <dialog id="opDlg" class="taskdlg opdlg"><div class="row" style="justify-content:space-between;align-items:center;margin-bottom:2px"><h3 style="margin:0">Registro operazioni</h3><span><button class="btn sm" id="opRefresh" type="button">Aggiorna</button> <button class="btn sm" id="opClose" type="button">Chiudi</button></span></div>
   <div class="opbar"><span class="seg" id="opPer"><button type="button" data-p="3600" aria-pressed="false">1 h</button><button type="button" data-p="86400" aria-pressed="true">24 h</button><button type="button" data-p="604800" aria-pressed="false">7 g</button><button type="button" data-p="0" aria-pressed="false">Tutto</button></span><span id="opChips" style="display:contents"></span></div>
   <div class="opbar" id="opSrcs" style="margin-top:0"></div>
@@ -1431,7 +1436,7 @@ const TRX = [
   ['Valori in dBm. Sono applicati subito e salvati; il WiFi potrebbe riconnettersi per qualche secondo.', 'Values in dBm. They are applied at once and saved; the WiFi may reconnect for a few seconds.', 'Valeurs en dBm. Elles sont appliquées immédiatement et enregistrées ; le WiFi peut se reconnecter quelques secondes.', 'Werte in dBm. Sie werden sofort angewendet und gespeichert; das WLAN verbindet sich ggf. kurz neu.', 'Valores en dBm. Se aplican de inmediato y se guardan; el WiFi puede reconectarse unos segundos.'],
   ['Modifica', 'Edit', 'Modifier', 'Bearbeiten', 'Editar'],
   ['Modifica sbloccata', 'Editing unlocked', 'Modification déverrouillée', 'Bearbeiten freigeschaltet', 'Edición desbloqueada'],
-  ['Le impostazioni sono in sola lettura: attiva la modifica, o tieni premuto un controllo, per cambiarle', 'Settings are read-only: turn on editing, or press and hold a control, to change them', 'Les réglages sont en lecture seule : activez la modification, ou maintenez appuyé un contrôle, pour les changer', 'Die Einstellungen sind schreibgeschützt: Bearbeiten einschalten oder ein Bedienelement gedrückt halten, um sie zu ändern', 'Los ajustes son de solo lectura: activa la edición, o mantén pulsado un control, para cambiarlos'],
+  ['Le impostazioni sono in sola lettura: per cambiarle attiva la modifica, tieni premuto un controllo, fai tre click nello stesso punto o premi Ctrl+M (o Ctrl+E)', 'Settings are read-only: to change them turn on editing, hold a control, click three times on the same spot or press Ctrl+M (or Ctrl+E)', 'Les réglages sont en lecture seule : pour les changer, activez la modification, maintenez une commande, cliquez trois fois au même endroit ou appuyez sur Ctrl+M (ou Ctrl+E)', 'Die Einstellungen sind schreibgeschützt: zum Ändern Bearbeiten aktivieren, ein Element gedrückt halten, dreimal auf dieselbe Stelle klicken oder Strg+M (oder Strg+E) drücken', 'Los ajustes son de solo lectura: para cambiarlos activa la edición, mantén pulsado un control, haz tres clics en el mismo punto o pulsa Ctrl+M (o Ctrl+E)'],
   ['Le impostazioni sono in sola lettura: attiva la modifica per cambiarle', 'Settings are read-only: turn on editing to change them', 'Les réglages sont en lecture seule : activez la modification pour les changer', 'Die Einstellungen sind schreibgeschützt: Bearbeiten aktivieren, um sie zu ändern', 'Los ajustes son de solo lectura: activa la edición para cambiarlos'],
   ["A = audio, V = Video. Audio: {a} · Video: {v}. Toccando una sorgente video una volta si mantiene il precedente audio. Toccandola nuovamente si ottiene A+V.", "A = audio, V = Video. Audio: {a} · Video: {v}. Tapping a video source once keeps the previous audio. Tapping it again gives A+V.", "A = audio, V = vidéo. Audio : {a} · Vidéo : {v}. Toucher une source vidéo une fois conserve l'audio précédent. La toucher à nouveau donne A+V.", "A = Audio, V = Video. Audio: {a} · Video: {v}. Einmaliges Antippen einer Videoquelle behält den bisherigen Ton. Erneutes Antippen ergibt A+V.", "A = audio, V = vídeo. Audio: {a} · Vídeo: {v}. Al tocar una fuente de vídeo una vez se mantiene el audio anterior. Al tocarla de nuevo se obtiene A+V."],
   ["A = audio, V = Video. Per separarli scegli prima una sorgente solo audio (Tuner, Phono, CD, MD, Tape): le sorgenti video portano con sé anche l'audio.", "A = audio, V = Video. To split them first choose an audio-only source (Tuner, Phono, CD, MD, Tape): video sources bring their audio with them.", "A = audio, V = vidéo. Pour les séparer, choisissez d'abord une source audio seule (Tuner, Phono, CD, MD, Tape) : les sources vidéo emportent aussi l'audio.", "A = Audio, V = Video. Zum Trennen zuerst eine reine Audioquelle wählen (Tuner, Phono, CD, MD, Tape): Videoquellen bringen ihren Ton mit.", "A = audio, V = vídeo. Para separarlos elige primero una fuente solo de audio (Tuner, Phono, CD, MD, Tape): las fuentes de vídeo traen también su audio."],
@@ -1942,7 +1947,14 @@ const TRX = [
   ['CPU dall’avvio', 'CPU since the start', 'CPU depuis le démarrage', 'CPU seit dem Start', 'CPU desde el arranque'],
   ['% di un core', '% of one core', '% d’un cœur', '% eines Kerns', '% de un núcleo'],
   ['Priorità', 'Priority', 'Priorité', 'Priorität', 'Prioridad'],
-  ['Margine stack', 'Stack margin', 'Marge de pile', 'Stack-Reserve', 'Margen de pila'],
+  ['Stack usato', 'Stack used', 'Pile utilisée', 'Stack belegt', 'Pila usada'],
+  ['liberi', 'free', 'libres', 'frei', 'libres'],
+  ['Stack assegnato', 'Stack size', 'Taille de la pile', 'Stack-Größe', 'Tamaño de la pila'],
+  ['Usato al massimo (dall’avvio del task)', 'Peak use (since the task started)', 'Utilisation maximale (depuis le démarrage de la tâche)', 'Höchste Belegung (seit dem Start des Tasks)', 'Uso máximo (desde el arranque de la tarea)'],
+  ['Mai usato (margine)', 'Never used (margin)', 'Jamais utilisé (marge)', 'Nie benutzt (Reserve)', 'Nunca usado (margen)'],
+  ['Dove si trova lo stack', 'Where the stack is', 'Emplacement de la pile', 'Speicherort des Stacks', 'Dónde está la pila'],
+  ['uno dei due', 'either of the two', 'l’un des deux', 'einer der beiden', 'uno de los dos'],
+  ['Accessi alla flash per un task con lo stack in PSRAM (breve)', 'Flash accesses for a task whose stack is in PSRAM (short lived)', 'Accès à la flash pour une tâche dont la pile est en PSRAM (brève)', 'Flash-Zugriffe für einen Task mit Stack im PSRAM (kurzlebig)', 'Accesos a la flash para una tarea con la pila en PSRAM (breve)'],
   ['Stato', 'State', 'État', 'Zustand', 'Estado'],
   ['Chiudi', 'Close', 'Fermer', 'Schließen', 'Cerrar'],
   ['In esecuzione', 'Running', 'En cours', 'Läuft', 'En ejecución'],
@@ -3193,7 +3205,7 @@ function svcRows(list) {
 /* the tasks: a panel opened from the Statistics ("Task attivi"), refreshed every 3 s while it is open; the device answers /api/tasks (or @GET tasks over Bluetooth) with the CPU of the last seconds */
 const TASK_ROLES = [
   ['slink_rx', 'Bus S-Link: trasforma gli impulsi ricevuti in frame'], ['slink_blink', 'Segnale di prova BLINK sulla linea (creato al primo BLINK)'], ['slink_out', 'Stampa i frame ricevuti dal bus (righe RX) e aggiorna lo stato'],
-  ['slink_cmd', 'Esegue le righe di comando di ogni interfaccia (USB, BLE, web, TCP, MQTT)'], ['slink_cli', 'Legge i caratteri digitati sulla porta seriale USB'], ['slink_net', 'Supervisore di rete: WiFi, servizi, pubblicazione dello stato'],
+  ['slink_flash', 'Accessi alla flash per un task con lo stack in PSRAM (breve)'], ['slink_cmd', 'Esegue le righe di comando di ogni interfaccia (USB, BLE, web, TCP, MQTT)'], ['slink_cli', 'Legge i caratteri digitati sulla porta seriale USB'], ['slink_net', 'Supervisore di rete: WiFi, servizi, pubblicazione dello stato'],
   ['slink_ws', 'Portale web: invia i frame ai client WebSocket'], ['slink_ssdp', 'Philips Hue: risponde alla ricerca SSDP'], ['slink_tcp', 'Console TCP (porta 2323)'], ['slink_slke', 'Server del protocollo Slink-e (porta 2325)'],
   ['slink_blej', 'Pagina Bluetooth: costruisce i frame JSON'], ['slink_ble', 'UART Bluetooth: invia le notifiche'], ['slink_matter', 'Matter: avvia lo stack (termina da solo)'], ['slink_mtr_rep', 'Matter: informa i controller dei cambiamenti'],
   ['slink_mtr_vol', 'Matter: invia il volume chiesto da un controller (quando lo slider si ferma)'], ['slink_rst', 'Riavvio dopo i comandi Matter (breve)'], ['ota_pull', 'Aggiornamento firmware: scarica e installa'],
@@ -3219,15 +3231,41 @@ function renderTasks(j) {
   $('#taskSum').textContent = tr('{n} task', { n: L.length }) + ' · ' + tr('carico CPU {p} %', { p: busy.toFixed(1) }) + ' · ' + (j.win >= 0 ? tr('CPU negli ultimi {s} s', { s: j.win }) : tr('CPU dall’avvio')) + ' · ' + tr('% di un core');
   L.sort((a, b) => (a.n.startsWith('IDLE') - b.n.startsWith('IDLE')) || b.c - a.c || a.n.localeCompare(b.n));
   const ST = [tr('In esecuzione'), tr('Pronto'), tr('In attesa'), tr('Sospeso'), tr('Terminato')];
+  taskLast = j;
   $('#taskTbl tbody').innerHTML = L.map(t => {
-    const mw = t.m < 1000 ? 'bad' : t.m < 2000 ? 'warn' : '', role = taskRole(t.n);
-    return '<tr class="' + (t.n.startsWith('IDLE') ? 'idle' : '') + '"><td class="tn"><b>' + esc(t.n) + '</b>' + (role ? '<span>' + esc(role) + '</span>' : '') + '<span class="tmeta">' + tr('Priorità') + ' ' + t.p + ' · ' + esc(ST[t.s] || '') + '</span></td><td class="num tp">' + t.p + '</td>' +
+    const role = taskRole(t.n), id = taskKey(t), open = taskOpened.has(id);
+    /* z = size of the stack, m = never used since the task started: what is used is the peak (z - m). An older firmware sends no z: only the free bytes, no bar */
+    const used = t.z ? t.z - t.m : 0, pct = t.z ? Math.min(100, Math.round(used * 100 / t.z)) : 0;
+    const lvl = t.m < 600 ? 'bad' : t.m < 1024 ? 'warn' : '';
+    let h = '<tr class="trow' + (t.n.startsWith('IDLE') ? ' idle' : '') + '" tabindex="0" aria-expanded="' + open + '" data-k="' + esc(id) + '"><td class="tn"><b>' + esc(t.n) + '</b>' + (role ? '<span>' + esc(role) + '</span>' : '') +
+      '<span class="tmeta">' + tr('Priorità') + ' ' + t.p + ' · ' + esc(ST[t.s] || '') + '</span></td><td class="num tp">' + t.p + '</td>' +
       '<td class="num">' + t.c.toFixed(1) + ' %<div class="tbar"><i style="width:' + Math.min(100, t.c) + '%"></i></div></td>' +
-      '<td class="num">' + t.m + ' B<div class="tbar ' + mw + '"><i style="width:' + Math.min(100, t.m / 60) + '%"></i></div></td><td class="ts">' + esc(ST[t.s] || '') + '</td></tr>';
+      '<td class="num">' + (t.z ? pct + ' %<div class="tbar ' + lvl + '"><i style="width:' + pct + '%"></i></div>' : t.m + ' B ' + tr('liberi')) + '</td><td class="ts">' + esc(ST[t.s] || '') + '</td></tr>';
+    if (open) {
+      const rows = [];
+      if (t.z) rows.push(['Stack assegnato', t.z + ' B'], ['Usato al massimo (dall’avvio del task)', used + ' B (' + pct + ' %)']);
+      rows.push(['Mai usato (margine)', t.m + ' B']);
+      if (t.x !== undefined) rows.push(['Dove si trova lo stack', tr(t.x ? 'PSRAM esterna' : 'RAM interna')]);
+      if (t.k !== undefined) rows.push(['Core', t.k < 0 ? tr('uno dei due') : String(t.k)]);
+      rows.push(['Priorità', String(t.p)], ['Stato', ST[t.s] || '—'], ['CPU', t.c.toFixed(1) + ' %']);
+      h += '<tr class="tdet"><td colspan="5"><dl>' + rows.map(r => '<dt>' + esc(tr(r[0])) + '</dt><dd>' + esc(r[1]) + '</dd>').join('') + '</dl></td></tr>';
+    }
+    return h;
   }).join('');
 }
+const taskOpened = new Set();                                       /* the rows whose details are shown: kept across the refreshes */
+let taskLast = null;
+const taskKey = t => String(t.i !== undefined ? t.i : t.n);
+function taskToggle(e) {
+  const r = e.target.closest('tr.trow'); if (!r || !taskLast) return;
+  if (e.type === 'keydown') { if (e.key !== 'Enter' && e.key !== ' ') return; e.preventDefault(); }
+  const k = r.dataset.k;
+  if (taskOpened.has(k)) taskOpened.delete(k); else taskOpened.add(k);
+  renderTasks(taskLast);
+  const again = $$('#taskTbl tr.trow').find(x => x.dataset.k === k); if (again && e.type === 'keydown') again.focus();
+}
 function demoTasks() {
-  const r = (n, p, c, m, s) => ({ n, p, c, m, s: s ?? 2 });
+  const r = (n, p, c, m, s) => ({ n, p, c, m, z: m + 800 + n.length * 190, x: /^(httpd|slink_ws|slink_cli|mdns)$/.test(n) ? 1 : 0, k: -1, s: s ?? 2 });
   return { t: 'tasks', win: 3, cores: 2, tasks: [r('IDLE0', 0, 97.8, 650, 1), r('IDLE1', 0, 98.9, 756, 1), r('wifi', 23, 0.9 + Math.random(), 4480), r('slink_rx', 10, 0.4, 2296), r('tcpip', 18, 0.3, 1704), r('esp_timer', 22, 0.2, 3068), r('httpd', 5, 0.1, 5168, 0),
     r('slink_ws', 4, 0.1, 2012), r('slink_cmd', 5, 0.1, 2836), r('mdns', 1, 0, 3308), r('slink_net', 4, 0, 1904), r('nimble_host', 21, 0, 2268), r('Tmr Svc', 1, 0, 1420), r('sys_evt', 20, 0, 2084), r('slink_cli', 5, 0, 900)] };
 }
@@ -4836,16 +4874,31 @@ function initUiOptions() {
   initSearch();
   $('#taskClose').onclick = () => $('#taskDlg').close();
   $('#taskDlg').addEventListener('close', taskStop);
+  $('#taskTbl tbody').addEventListener('click', taskToggle); $('#taskTbl tbody').addEventListener('keydown', taskToggle);
   $('#editSw').onclick = () => { const e = $('#editSw'); e.setAttribute('aria-checked', e.getAttribute('aria-checked') !== 'true'); applyEdit(); };
-  /* While the settings are read-only (their cards are inert), holding the finger or the mouse on any control for 0.7 s switches the editing on. The inert cards do not get the
-   * events, so they are caught on the tab itself; a movement of more than 12 px (a scroll) cancels it. */
+  /* While the settings are read-only (their cards are inert), the editing is switched on by: holding the finger or the mouse on any control for 0.7 s, three clicks / taps in
+   * about the same place with less than half a second between them, or Ctrl+M / Ctrl+E with the Settings open. The inert cards do not get the events, so they are caught on the
+   * tab itself; a movement of more than 12 px (a scroll) cancels both the long press and the click. */
   { const tab = $('#tab-set'); let lt = null, sx = 0, sy = 0;
+    let armed = false, taps = 0, tapT = 0, tx = 0, ty = 0;              /* armed: a press that has not moved (a click in the making) */
     const locked = () => $('#editSw').getAttribute('aria-checked') !== 'true';
     const cancel = () => { clearTimeout(lt); lt = null; tab.classList.remove('unlocking'); };
-    tab.addEventListener('pointerdown', e => { if (!locked() || e.target.closest('#editBar')) return; sx = e.clientX; sy = e.clientY; tab.classList.add('unlocking');
-      lt = setTimeout(() => { lt = null; tab.classList.remove('unlocking'); if (!locked()) return; $('#editSw').setAttribute('aria-checked', 'true'); applyEdit(); try { if (navigator.vibrate) navigator.vibrate(30); } catch (_) {} toast(tr('Modifica sbloccata')); }, 700); });
-    tab.addEventListener('pointermove', e => { if (lt && Math.hypot(e.clientX - sx, e.clientY - sy) > 12) cancel(); });
-    ['pointerup', 'pointercancel', 'pointerleave'].forEach(t => tab.addEventListener(t, cancel));
+    const unlock = () => { cancel(); taps = 0; armed = false; if (!locked()) return; $('#editSw').setAttribute('aria-checked', 'true'); applyEdit(); try { if (navigator.vibrate) navigator.vibrate(30); } catch (_) {} toast(tr('Modifica sbloccata')); };
+    tab.addEventListener('pointerdown', e => { if (e.button > 0 || !locked() || e.target.closest('#editBar')) { taps = 0; return; } sx = e.clientX; sy = e.clientY; armed = true; tab.classList.add('unlocking');
+      lt = setTimeout(unlock, 700); });
+    tab.addEventListener('pointermove', e => { if (armed && Math.hypot(e.clientX - sx, e.clientY - sy) > 12) { armed = false; taps = 0; cancel(); } });
+    tab.addEventListener('pointerup', e => {
+      cancel(); if (!armed || !locked()) return; armed = false;
+      const near = taps && e.timeStamp - tapT < 500 && Math.hypot(e.clientX - tx, e.clientY - ty) <= 30;
+      taps = near ? taps + 1 : 1; tapT = e.timeStamp; if (!near) { tx = e.clientX; ty = e.clientY; }
+      if (taps >= 3) unlock();
+    });
+    ['pointercancel', 'pointerleave'].forEach(t => tab.addEventListener(t, () => { armed = false; cancel(); }));
+    addEventListener('keydown', e => {                                    /* not with Alt: AltGr (Ctrl+Alt) + E types the euro sign */
+      const k = e.key.toLowerCase();
+      if (!e.ctrlKey || e.altKey || e.shiftKey || e.metaKey || (k !== 'm' && k !== 'e') || !tab.classList.contains('active')) return;
+      e.preventDefault(); unlock();
+    });
     tab.addEventListener('contextmenu', e => { if (locked()) e.preventDefault(); }); }
   applyEdit();
   const sw = (id, key) => { $(id).onclick = () => { UI[key] = UI[key] ? 0 : 1; saveUI(); applyUI(); if (key === 'codes') render(); }; };

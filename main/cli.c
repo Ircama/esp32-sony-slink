@@ -30,6 +30,8 @@
 #include "state.h"
 #include "oplog.h"
 #include "settings.h"
+#include "mem.h"
+#include "esp_memory_utils.h"
 #include "matter.h"
 #include "net.h"
 #if SOC_WIFI_SUPPORTED
@@ -763,7 +765,7 @@ static void handle_cmd(char *line)
     else if (!strcmp(c0, "REBOOT") || !strcmp(c0, "RESTART")) {          /* restart the device (the volume position estimate of a motorised knob is lost) */
         out("OK restarting" CRLF);
         oplog_add_src(OPL_REBOOT, 0, 0, (uint8_t)cli_cur_src()); oplog_flush();
-        xTaskCreate(restart_task, "slink_rb", 2048, NULL, 5, NULL);
+        xTaskCreate(restart_task, "slink_rb", 4096, NULL, 5, NULL);
     }
     else if (!strcmp(c0, "TIME")) {                                     /* TIME | TIME SET <epoch seconds> [offset minutes from UTC]: the clock has no battery, it is set by NTP (WiFi) or by the phone */
         if (nt >= 3 && !strcasecmp(tok[1], "SET")) {
@@ -814,8 +816,9 @@ static void handle_cmd(char *line)
                     cpu = dt ? (double)dc * 100.0 / (double)dt : 0;
                 }
             } else cpu = t1 ? (double)r[i].ulRunTimeCounter * 100.0 / (double)t1 : 0;
-            out("%-14s prio %2u  cpu %5.1f %%  stack margin %5u B  %s" CRLF, r[i].pcTaskName, (unsigned)r[i].uxCurrentPriority, cpu,
-                (unsigned)(r[i].usStackHighWaterMark * sizeof(StackType_t)), task_role(r[i].pcTaskName));
+            out("%-14s prio %2u  cpu %5.1f %%  stack %5u B, never used %5u B, %s  %s" CRLF, r[i].pcTaskName, (unsigned)r[i].uxCurrentPriority, cpu,
+                task_stack_size(&r[i]), (unsigned)(r[i].usStackHighWaterMark * sizeof(StackType_t)), esp_ptr_external_ram(r[i].pxStackBase) ? "PSRAM" : "int. ",
+                task_role(r[i].pcTaskName));
             tot += (unsigned)(r[i].usStackHighWaterMark * sizeof(StackType_t));
         }
         out("%u tasks; cpu = percent of one core %s (the IDLE tasks are the time left over); stack margin = bytes of its stack a task never touched (%u in all)" CRLF,
@@ -1519,6 +1522,7 @@ bool cli_submit_from(unsigned src, const char *line)
 static const char *task_role(const char *n)
 {
     static const struct { const char *p, *r; } t[] = {
+        { "slink_flash", "runs what needs the flash for a task whose stack is in the PSRAM (short lived)" },
         { "slink_rx", "S-Link bus: turns the received pulses into frames" },
         { "slink_blink", "BLINK test signal on the bus line (made at the first BLINK command)" },
         { "slink_out", "prints every frame received from the bus (RX lines) and feeds the state" },
@@ -1646,23 +1650,12 @@ void cli_start(void)
 #define CMD_STACK 5120
 #endif
     xTaskCreate(worker_task, "slink_cmd", CMD_STACK, NULL, 5, NULL);
-#ifdef CONFIG_SPIRAM
-#define CLI_STACK 4096                      /* margin 0.7 KB with 3 KB (S3) */
-#else
-#define CLI_STACK 3072
-#endif
-    xTaskCreate(cli_task, "slink_cli", CLI_STACK, NULL, 5, NULL);
+    mem_task(cli_task, "slink_cli", mem_stack(6144, 3072), NULL, 5, NULL);           /* margin 0.7 KB with 3 KB (S3) */
 }
 
 void cli_start_rx(void)
 {
-    
-#ifdef CONFIG_SPIRAM
-#define OUT_STACK 5120                      /* margin 0.75 KB with 3.5 KB (S3) */
-#else
-#define OUT_STACK 3584
-#endif
-    xTaskCreate(rx_task, "slink_out", OUT_STACK, NULL, 5, NULL);
+    mem_task(rx_task, "slink_out", mem_stack(8192, 3584), NULL, 5, NULL);             /* margin 0.75 KB with 3.5 KB (S3) */
 }
 
 void cli_report_error(const char *msg) { out("%s\r\n", msg); }

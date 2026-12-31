@@ -12,10 +12,12 @@
 #include "settings.h"
 #include "decode.h"
 #include "state.h"
+#include "mem.h"
 
 static esp_mqtt_client_handle_t s_cl;
 static volatile bool s_conn;
-static char s_id[8], s_base[24], s_last[1800];
+#define LAST_SZ 1800
+static char s_id[8], s_base[24], *s_last;
 
 bool mqtt_bridge_running(void) { return s_cl != NULL; }
 bool mqtt_bridge_connected(void) { return s_conn; }
@@ -28,9 +30,11 @@ static void pub(const char *topic, const char *payload, int retain)
 /* one discovery message. extra = additional JSON members (no leading comma) */
 static void disc(const char *comp, const char *obj, const char *name, const char *extra)
 {
-    static char topic[96], pl[1800];
+    static char topic[96], *pl;
+    const size_t plsz = 1800;
+    if (!pl && !(pl = mem_alloc(plsz))) return;
     snprintf(topic, sizeof topic, "homeassistant/%s/slink_%s/%s/config", comp, s_id, obj);
-    snprintf(pl, sizeof pl,
+    snprintf(pl, plsz,
         "{\"name\":\"%s\",\"unique_id\":\"slink_%s_%s\",\"availability_topic\":\"%s/avail\","
         "\"device\":{\"identifiers\":[\"slink_%s\"],\"name\":\"Sony S-Link amplifier\",\"manufacturer\":\"Sony\","
         "\"model\":\"S-Link / Control-A1 bridge\"},%s}",
@@ -103,7 +107,7 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
     esp_mqtt_event_handle_t e = data;
     if (id == MQTT_EVENT_CONNECTED) {
         s_conn = true;
-        s_last[0] = 0;
+        if (s_last) s_last[0] = 0;
         char t[48];
         snprintf(t, sizeof t, "%s/avail", s_base);
         pub(t, "online", 1);
@@ -120,7 +124,7 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
 
 void mqtt_bridge_push(const char *json, size_t n)
 {
-    if (!s_cl || !s_conn || n >= sizeof s_last) return;
+    if (!s_cl || !s_conn || !s_last || n >= LAST_SZ) return;
     if (strlen(s_last) == n && !memcmp(s_last, json, n)) return;     /* unchanged */
     memcpy(s_last, json, n);
     s_last[n] = 0;
@@ -131,6 +135,7 @@ void mqtt_bridge_push(const char *json, size_t n)
 
 void mqtt_bridge_start(void)
 {
+    if (!s_last) s_last = mem_zalloc(1, LAST_SZ);
     if (s_cl || !g_set.mqtt_uri[0]) return;
     uint8_t mac[6];
     esp_read_mac(mac, ESP_MAC_WIFI_STA);

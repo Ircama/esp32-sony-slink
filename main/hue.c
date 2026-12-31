@@ -21,6 +21,7 @@
 #include "settings.h"
 #include "cli.h"
 #include "state.h"
+#include "mem.h"
 
 #define USER "slinkhue0000000000000000000000000000000000"    /* the name the "link button" gives to everybody */
 
@@ -144,9 +145,10 @@ static esp_err_t h_get(httpd_req_t *r)                         /* GET /api/... *
     if (n == 1) {                                               /* the whole state of the "bridge" for a user */
         char c[900];
         size_t ln = light_json(l, sizeof l), cn = config_json(c, sizeof c);
-        static char full[2400];
-        int k = snprintf(full, sizeof full, "{\"lights\":{\"1\":%.*s},\"groups\":{},\"config\":%.*s,\"schedules\":{},\"scenes\":{},\"rules\":{},\"sensors\":{},\"resourcelinks\":{}}", (int)ln, l, (int)cn, c);
-        return send_json(r, full, k > 0 && (size_t)k < sizeof full ? (size_t)k : 0);
+        static char *full; const size_t fsz = 2400;
+        if (!full && !(full = mem_alloc(fsz))) return httpd_resp_send_500(r);
+        int k = snprintf(full, fsz, "{\"lights\":{\"1\":%.*s},\"groups\":{},\"config\":%.*s,\"schedules\":{},\"scenes\":{},\"rules\":{},\"sensors\":{},\"resourcelinks\":{}}", (int)ln, l, (int)cn, c);
+        return send_json(r, full, k > 0 && (size_t)k < fsz ? (size_t)k : 0);
     }
     if (n == 2 && !strcmp(seg[1], "lights")) {
         size_t ln = light_json(l, sizeof l);
@@ -244,7 +246,7 @@ static void ssdp_task(void *arg)
         close(fd);
     }
     s_alive = false;
-    vTaskDelete(NULL);
+    mem_task_exit();
 }
 
 void hue_start(void)
@@ -252,7 +254,7 @@ void hue_start(void)
     if (s_run) return;
     for (int i = 0; i < 30 && s_alive; i++) vTaskDelay(pdMS_TO_TICKS(100));       /* a previous task is still leaving */
     s_run = true;
-    if (xTaskCreate(ssdp_task, "slink_ssdp", 4096, NULL, 3, NULL) != pdPASS) s_run = false;
+    if (mem_task(ssdp_task, "slink_ssdp", mem_stack(6144, 4096), NULL, 3, NULL) != pdPASS) s_run = false;
 }
 
 void hue_stop(void) { s_run = false; }

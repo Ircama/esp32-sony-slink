@@ -1,19 +1,34 @@
 # ESP32-S3 only (idf.py picks this file up by itself; with PlatformIO it is listed in platformio.ini).
 # The S3FH4R2 board has 2 MB of PSRAM that was never used: with the WiFi, the HTTPS server and Bluetooth LE on at the same time the internal RAM ran down to a few KB
-# (free heap minimum 6 KB), and the Bluetooth link stopped answering. The big buffers (TLS, WiFi/LWIP) go to PSRAM; stacks and small objects stay in the internal RAM.
+# (free heap minimum 6 KB), and the Bluetooth link stopped answering. Everything that can goes to the PSRAM (main/mem.h,
+# docs/MEMORY.md): allocations over 512 bytes, the big buffers and the stacks of the tasks that never touch the flash. Each option must fall back to the internal RAM.
 # A board without PSRAM (or with another kind) simply boots without it (SPIRAM_IGNORE_NOTFOUND).
 CONFIG_SPIRAM=y
 CONFIG_SPIRAM_MODE_QUAD=y
-CONFIG_SPIRAM_SPEED_40M=y
+CONFIG_SPIRAM_SPEED_80M=y
 CONFIG_SPIRAM_IGNORE_NOTFOUND=y
 CONFIG_SPIRAM_USE_MALLOC=y
-CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=4096
+CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=512
 CONFIG_SPIRAM_TRY_ALLOCATE_WIFI_LWIP=y
-CONFIG_MBEDTLS_INTERNAL_MEM_ALLOC=n
-CONFIG_MBEDTLS_EXTERNAL_MEM_ALLOC=y
+# "default" = plain malloc (PSRAM from 512 bytes, else internal). The "external only" options fail on a board without PSRAM.
+CONFIG_MBEDTLS_DEFAULT_MEM_ALLOC=y
+CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_DEFAULT=y
+# mDNS stack and tables: main/mem.c
+CONFIG_MDNS_MEMORY_CUSTOM_IMPL=y
+CONFIG_MDNS_TASK_STACK_SIZE=6144
+
+# HTTPS and portal speed (the buffers are in the PSRAM): whole TLS records out, faster ECDSA, larger TCP window
+CONFIG_MBEDTLS_SSL_OUT_CONTENT_LEN=16384
+CONFIG_MBEDTLS_ECP_FIXED_POINT_OPTIM=y
+CONFIG_LWIP_TCP_SND_BUF_DEFAULT=11520
+CONFIG_LWIP_TCP_WND_DEFAULT=11520
+CONFIG_LWIP_TCP_RECVMBOX_SIZE=12
 
 # Stacks that TASKS showed almost used up on the S3 (margin of the stack never touched): the inter-processor call tasks ran 276 bytes from the end (the flash writes of NVS and
 # Matter go through them), the timer service 444 and the idle task 652. A little more for each: a few KB of the internal RAM that the PSRAM leaves free.
-CONFIG_ESP_IPC_TASK_STACK_SIZE=2304
 CONFIG_FREERTOS_TIMER_TASK_STACK_DEPTH=3072
 CONFIG_FREERTOS_IDLE_TASK_STACKSIZE=2304
+
+# the PSRAM frees enough internal RAM to widen the stacks that had the smallest margins (IPC about 1.3 KB, TCP/IP 1.7 KB)
+CONFIG_ESP_IPC_TASK_STACK_SIZE=2816
+CONFIG_LWIP_TCPIP_TASK_STACK_SIZE=4096

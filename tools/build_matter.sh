@@ -12,7 +12,7 @@
 #                                        out/slink-esp32s3-matter-factory.bin   bootloader + partition table + application (USB, 0x0)
 # The first build compiles the Matter SDK (about 30-40 minutes); the next ones only what changed.
 set -euo pipefail
-: "${IDF_PATH:?run ESP-IDF's export.sh first}"
+: "${IDF_PATH:?run the export.sh of ESP-IDF first}"
 : "${ESP_MATTER_PATH:?set ESP_MATTER_PATH to the esp-matter checkout (release/v1.6.1) and run its export.sh}"
 cd "$(dirname "$0")/.."
 python3 tools/gen_web.py                                                      # main/web_page.c from main/web/

@@ -39,6 +39,7 @@ extern "C" {
 #include "state.h"
 }
 #include "matter.h"
+#include "mem.h"
 #include "svcmem.h"
 
 static const char *TAG = "slink_matter";
@@ -290,7 +291,7 @@ static void matter_task(void *)
     if (s_fabrics == 0) for (int i = 0; i < 60 && !open_window(); i++) vTaskDelay(pdMS_TO_TICKS(500));   /* the server finishes its start in the background: try until it takes it */
     vTaskDelay(pdMS_TO_TICKS(500));
     svc_done(SVC_MATTER);                                      /* the RAM the Matter stack took (Statistics) */
-    xTaskCreate(vol_task, "slink_mtr_vol", 3072, NULL, 3, &s_vol_task);
+    mem_task(vol_task, "slink_mtr_vol", mem_stack(5120, 3072), NULL, 3, &s_vol_task);     /* only queues commands: no flash, the stack can be in the PSRAM */
     xTaskCreate(report_task, "slink_mtr_rep", 6144, NULL, 3, &s_report_task);        /* attribute::update goes through the CHIP stack: 3 KB were not enough (panic) */
     vTaskDelete(NULL);
 }
@@ -305,6 +306,10 @@ void matter_start(void)
     if (rr == ESP_RST_PANIC || rr == ESP_RST_INT_WDT || rr == ESP_RST_TASK_WDT || rr == ESP_RST_WDT) {
         g_set.matter = false; settings_save();
         cli_out("MATTER: the last restart was a crash, Matter is switched off (MATTER ON to try again)" "\r\n");
+        return;
+    }
+    if (!mem_has_psram()) {                                      /* the allocators of this build use the PSRAM only (sdkconfig.defaults.matter) */
+        cli_out("MATTER: needs a board with PSRAM" "\r\n");
         return;
     }
     xTaskCreate(matter_task, "slink_matter", 8192, NULL, 5, NULL);

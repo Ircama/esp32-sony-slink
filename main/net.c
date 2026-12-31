@@ -22,6 +22,7 @@
 #include "settings.h"
 #include "state.h"
 #include "cli.h"
+#include "mem.h"
 
 #define NB_APPLY  1u
 #define NB_STATE  2u
@@ -52,9 +53,17 @@ uint32_t net_ip4(void)
 /* Low-power profile. CPU frequency scaling only: NO automatic light sleep, because the S-Link receiver time-stamps the bus
  * edges in a GPIO interrupt and a light-sleep wake-up (hundreds of microseconds) would corrupt the 600/1200/2400 us bit timing.
  * The big saving is the WiFi radio (modem sleep), configured in wifi_apply(). */
+#if CONFIG_IDF_TARGET_ESP32S3 || CONFIG_IDF_TARGET_ESP32C5
+#define BOOST_MHZ 240
+#else
+#define BOOST_MHZ 160
+#endif
+#define BOOST_US (30 * 1000000LL)
+static bool s_boost, s_boost_ps;                  /* boost running; the WiFi power saving was lightened by it */
+
 static void power_apply(void)
 {
-    esp_pm_config_t pm = { .max_freq_mhz = g_set.eco ? 80 : CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ,
+    esp_pm_config_t pm = { .max_freq_mhz = s_boost ? BOOST_MHZ : g_set.eco ? 80 : CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ,
                            .min_freq_mhz = g_set.eco ? 40 : CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ,
                            .light_sleep_enable = false };
     esp_pm_configure(&pm);                      /* ESP_ERR_NOT_SUPPORTED when CONFIG_PM_ENABLE is off: harmless */
@@ -181,6 +190,39 @@ static wifi_ps_type_t eff_ps(void)
         return g_set.eco ? WIFI_PS_MAX_MODEM : WIFI_PS_MIN_MODEM;
     }
 }
+/* HTTPS is slow on an idle low-power profile: the handshake is pure CPU (80 MHz in eco) and every round trip waits for the radio (maximum modem sleep).
+ * While it is in use, and 30 s after, the CPU goes to its maximum and the radio wakes at every beacon (minimum modem sleep: "none" is not allowed with Bluetooth). */
+static SemaphoreHandle_t s_boost_mtx;
+static esp_timer_handle_t s_boost_tmr;
+
+static void boost_end(void *arg)
+{
+    xSemaphoreTake(s_boost_mtx, portMAX_DELAY);
+    if (!esp_timer_is_active(s_boost_tmr)) {              /* not asked again in the meantime */
+        s_boost = false;
+        power_apply();
+        wifi_ps_type_t cur;
+        if (s_boost_ps && esp_wifi_get_ps(&cur) == ESP_OK && cur == WIFI_PS_MIN_MODEM) esp_wifi_set_ps(eff_ps());
+        s_boost_ps = false;
+    }
+    xSemaphoreGive(s_boost_mtx);
+}
+
+void net_boost(void)
+{
+    if (!s_boost_mtx) return;
+    xSemaphoreTake(s_boost_mtx, portMAX_DELAY);
+    esp_timer_stop(s_boost_tmr);
+    esp_timer_start_once(s_boost_tmr, BOOST_US);
+    if (!s_boost) {
+        s_boost = true;
+        power_apply();
+        wifi_ps_type_t cur;
+        if (s_wifi_started && esp_wifi_get_ps(&cur) == ESP_OK && cur == WIFI_PS_MAX_MODEM) s_boost_ps = esp_wifi_set_ps(WIFI_PS_MIN_MODEM) == ESP_OK;
+    }
+    xSemaphoreGive(s_boost_mtx);
+}
+
 static int eff_listen(void) { return g_set.lis ? g_set.lis : (g_set.eco ? 3 : 0); }
 static int pw_key(void) { return (int)g_set.eco | (g_set.txp << 1) | (g_set.wps << 8) | (g_set.lis << 10); }
 
@@ -479,7 +521,9 @@ size_t clients_json(char *b, size_t sz)
 
 static void net_task(void *arg)
 {
-    static char buf[1800];
+    const size_t bsz = 1800;
+    char *buf = mem_alloc(bsz);
+    configASSERT(buf);
     for (;;) {
         uint32_t bits = 0;
         if (xTaskNotifyWait(0, 0xFFFFFFFF, &bits, pdMS_TO_TICKS(5000)) != pdTRUE) bits = NB_NET;   /* periodic refresh */
@@ -487,13 +531,13 @@ static void net_task(void *arg)
         if (bits & (NB_STATE | NB_WS)) {
             vTaskDelay(pdMS_TO_TICKS(60));                          /* coalesce bursts of frames */
             { uint32_t more = 0; xTaskNotifyWait(0, 0xFFFFFFFF, &more, 0); bits |= more; }
-            size_t n = state_json(buf, sizeof buf, cli_vol_pct(), cli_vol_x10());
+            size_t n = state_json(buf, bsz, cli_vol_pct(), cli_vol_x10());
             web_push(buf, n);
             mqtt_bridge_push(buf, n);
             if (bits & NB_WS) {                                      /* new web client: send it the tables too */
-                n = state_presets_json(buf, sizeof buf);
+                n = state_presets_json(buf, bsz);
                 web_push(buf, n);
-                n = cli_stations_json(buf, sizeof buf);
+                n = cli_stations_json(buf, bsz);
                 web_push(buf, n);
                 bits |= NB_NET;
             }
@@ -503,7 +547,7 @@ static void net_task(void *arg)
             if (s_dns_name[0]) bits |= NB_NET;
         }
         if ((bits & NB_NET) && web_running()) {
-            size_t n = net_json(buf, sizeof buf);
+            size_t n = net_json(buf, bsz);
             web_push(buf, n);
         }
     }
@@ -512,7 +556,9 @@ static void net_task(void *arg)
 void net_init(void)
 {
     s_mtx = xSemaphoreCreateMutex();
+    const esp_timer_create_args_t boost = { .callback = boost_end, .name = "boost" };
+    if (esp_timer_create(&boost, &s_boost_tmr) == ESP_OK) s_boost_mtx = xSemaphoreCreateMutex();
     state_set_listener(net_notify_state);
-    xTaskCreate(net_task, "slink_net", 4608, NULL, 4, &s_task);
+    xTaskCreate(net_task, "slink_net", mem_stack(5632, 4608), NULL, 4, &s_task);   /* internal (it writes the settings): wider where the PSRAM frees the RAM */
     net_apply();
 }

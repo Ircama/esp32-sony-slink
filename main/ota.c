@@ -28,6 +28,7 @@
 #include "ota.h"
 #include "oplog.h"
 #include "web_page.h"
+#include "matter.h"
 
 #ifndef CONFIG_SLINK_OTA_GITHUB_REPO
 #define CONFIG_SLINK_OTA_GITHUB_REPO "Ircama/esp32-sony-slink"
@@ -151,7 +152,8 @@ static int64_t hdr_time(httpd_req_t *r)
 
 static void default_url(char *u, size_t n)
 {
-    snprintf(u, n, "https://github.com/%s/releases/latest/download/slink-%s.bin", CONFIG_SLINK_OTA_GITHUB_REPO, CONFIG_IDF_TARGET);
+    snprintf(u, n, "https://github.com/%s/releases/latest/download/slink-%s%s.bin", CONFIG_SLINK_OTA_GITHUB_REPO, CONFIG_IDF_TARGET,
+             matter_available() ? "-matter" : "");             /* a Matter device must not update itself to the build without Matter */
 }
 
 /* checks shared by pull and push: right application, not the firmware already running (unless forced). NULL = can be installed */

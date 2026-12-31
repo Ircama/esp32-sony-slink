@@ -377,7 +377,7 @@ must be done over USB**; the settings (WiFi, stations, ...) are kept.
 - Only an image with the right chip and the right project name is accepted; an upload is written to the unused slot and checked before it is selected.
 
 **Releases**: `.github/workflows/firmware.yml` builds C3, C5, C6, H2 and S3 with ESP-IDF 6.1 on every push (files kept as workflow artifacts);
-pushing a tag `v*` also publishes a release with `slink-<chip>.bin` (what OTA installs), `slink-<chip>-factory.bin` (bootloader + partitions +
+pushing a tag `v*` also publishes a release with `slink-<chip>.bin` (what OTA installs; `slink-esp32s3-matter.bin` is the ESP32-S3 build with [Matter](docs/MATTER.md)), `slink-<chip>-factory.bin` (bootloader + partitions +
 application, to flash over USB at address 0: `esptool.py --chip esp32s3 write_flash 0x0 slink-esp32s3-factory.bin`) and `SHA256SUMS.txt`.
 The repository used by `OTA UPDATE` is `SLINK_OTA_GITHUB_REPO` (menuconfig, *S-Link interface*).
 

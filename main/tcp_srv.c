@@ -7,6 +7,7 @@
 #include "freertos/task.h"
 #include "net.h"
 #include "cli.h"
+#include "mem.h"
 
 #define PORT 2323
 #define MAX_CLIENTS 2
@@ -46,7 +47,7 @@ static void srv_task(void *arg)
     if (ls < 0 || bind(ls, (struct sockaddr *)&a, sizeof a) != 0 || listen(ls, 2) != 0) {
         if (ls >= 0) close(ls);
         s_task_alive = false;
-        vTaskDelete(NULL);
+        mem_task_exit();
         return;
     }
     char line[2][200];
@@ -92,7 +93,7 @@ static void srv_task(void *arg)
     for (int i = 0; i < MAX_CLIENTS; i++) drop(i);
     close(ls);
     s_task_alive = false;
-    vTaskDelete(NULL);
+    mem_task_exit();
 }
 
 void tcp_srv_start(void)
@@ -101,7 +102,7 @@ void tcp_srv_start(void)
     while (s_task_alive) vTaskDelay(pdMS_TO_TICKS(50));      /* previous instance still winding down */
     s_run = true;
     cli_sink_add(tcp_sink);
-    xTaskCreate(srv_task, "slink_tcp", 4096, NULL, 4, NULL);
+    mem_task(srv_task, "slink_tcp", mem_stack(6144, 4096), NULL, 4, NULL);
 }
 
 void tcp_srv_stop(void)

@@ -28,6 +28,8 @@
 #include "settings.h"
 #include "cli.h"
 #include "state.h"
+#include "mem.h"
+#include "freertos/idf_additions.h"
 
 static const ble_uuid128_t k_svc = BLE_UUID128_INIT(0x9E, 0xCA, 0xDC, 0x24, 0x0E, 0xE5, 0xA9, 0xE0,
                                                     0x93, 0xF3, 0xA3, 0xB5, 0x01, 0x00, 0x40, 0x6E);
@@ -147,7 +149,9 @@ static bool send_all(const uint8_t *buf, size_t n)
 
 static void tx_task(void *arg)
 {
-    static uint8_t jb[2100];
+    const size_t jbsz = mem_stack(3800, 2800);      /* bigger than the longest JSON line */
+    uint8_t *jb = mem_alloc(jbsz);                  /* for the life of the task */
+    if (!jb) { s_tx_task = NULL; mem_task_exit(); return; }
     uint8_t buf[244];
     bool at_bol = true, pad = false;               /* at_bol: the text sent so far ended a line */
     for (;;) {
@@ -160,7 +164,7 @@ static void tx_task(void *arg)
                 at_bol = true; pad = true;          /* the rest of the line did not come: close it here */
             }
             if (json) {
-                size_t n = xMessageBufferReceive(s_mb, jb, sizeof jb, 0);                  /* a JSON line goes out whole */
+                size_t n = xMessageBufferReceive(s_mb, jb, jbsz, 0);                  /* a JSON line goes out whole */
                 if (n) { if (pad) { send_all((const uint8_t *)"\n", 1); pad = false; } send_all(jb, n); continue; }
             }
             size_t n = xStreamBufferReceive(s_sb, buf, sizeof buf, 0);
@@ -185,9 +189,14 @@ static void json_line(char *b, size_t n, size_t cap)
     }
 }
 
+typedef struct { char *b; size_t sz, n; } stats_job_t;
+static void stats_job(void *p) { stats_job_t *j = p; j->n = stats_json(j->b, j->sz); }
+
 static void json_task(void *arg)
 {
-    static char b[1900];
+    const size_t bsz = mem_stack(3600, 2600);       /* the task list grows with the number of tasks */
+    char *b = mem_alloc(bsz);
+    if (!b) { s_json_task = NULL; mem_task_exit(); return; }
     for (;;) {
         uint32_t bits = 0;
         if (xTaskNotifyWait(0, 0xFFFFFFFF, &bits, pdMS_TO_TICKS(5000)) != pdTRUE) bits = s_ui ? J_NET : 0;    /* every 5 s: the page's watchdog counts on a frame */
@@ -195,18 +204,21 @@ static void json_task(void *arg)
         if (bits & J_STATE) {
             vTaskDelay(pdMS_TO_TICKS(60));                                    /* coalesce bursts of frames */
             { uint32_t more = 0; xTaskNotifyWait(0, 0xFFFFFFFF, &more, 0); bits |= more; }
-            json_line(b, state_json(b, sizeof b - 2, cli_vol_pct(), cli_vol_x10()), sizeof b);
+            json_line(b, state_json(b, bsz - 2, cli_vol_pct(), cli_vol_x10()), bsz);
         }
         if (bits & J_TABLES) {
-            json_line(b, state_presets_json(b, sizeof b - 2), sizeof b);
-            json_line(b, cli_stations_json(b, sizeof b - 2), sizeof b);
-            json_line(b, cli_favs_json(b, sizeof b - 2), sizeof b);
+            json_line(b, state_presets_json(b, bsz - 2), bsz);
+            json_line(b, cli_stations_json(b, bsz - 2), bsz);
+            json_line(b, cli_favs_json(b, bsz - 2), bsz);
         }
-        if (bits & J_NET) json_line(b, net_json_get(b, sizeof b - 2), sizeof b);
-        if (bits & J_STATS) json_line(b, stats_json(b, sizeof b - 2), sizeof b);
-        if (bits & J_TASKS) json_line(b, tasks_json(b, sizeof b - 2), sizeof b);
-        if (bits & J_CLIENTS) json_line(b, clients_json(b, sizeof b - 2), sizeof b);
-        if (bits & J_OPLOG) json_line(b, oplog_json(b, sizeof b - 2, 60), sizeof b);
+        if (bits & J_NET) json_line(b, net_json_get(b, bsz - 2), bsz);
+        if (bits & J_STATS) {
+            stats_job_t j = { b, bsz - 2, 0 };              /* reads the flash (firmware slots): on a stack in the internal RAM */
+            if (mem_run_internal(stats_job, &j, 5120)) json_line(b, j.n, bsz);
+        }
+        if (bits & J_TASKS) json_line(b, tasks_json(b, bsz - 2), bsz);
+        if (bits & J_CLIENTS) json_line(b, clients_json(b, bsz - 2), bsz);
+        if (bits & J_OPLOG) json_line(b, oplog_json(b, bsz - 2, 60), bsz);
     }
 }
 
@@ -353,11 +365,11 @@ static void host_task(void *arg)
 void ble_nus_start(void)
 {
     if (s_running) return;
-    if (!s_sb) s_sb = xStreamBufferCreate(3072, 1);
-    if (!s_mb) s_mb = xMessageBufferCreate(4600);
-    if (!s_json_task) xTaskCreate(json_task, "slink_blej", 3072, NULL, 3, &s_json_task);
+    if (!s_sb) s_sb = xStreamBufferCreateWithCaps(3072, 1, mem_caps());
+    if (!s_mb) s_mb = xMessageBufferCreateWithCaps(mem_stack(9000, 4600), mem_caps());
+    if (!s_json_task) mem_task(json_task, "slink_blej", mem_stack(6144, 4096), NULL, 3, &s_json_task);
     if (!s_stop_done) s_stop_done = xSemaphoreCreateBinary();
-    if (!s_tx_task) xTaskCreate(tx_task, "slink_ble", 3072, NULL, 4, &s_tx_task);
+    if (!s_tx_task) mem_task(tx_task, "slink_ble", mem_stack(5120, 3072), NULL, 4, &s_tx_task);
     make_name();
     s_conn = BLE_HS_CONN_HANDLE_NONE;
     s_sub = false;

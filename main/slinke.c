@@ -27,6 +27,7 @@
 #include "slink.h"
 #include "settings.h"
 #include "slinke.h"
+#include "mem.h"
 #include "decode.h"
 
 #define PORT 2325
@@ -184,7 +185,7 @@ static void srv_task(void *arg)
     if (ls < 0 || bind(ls, (struct sockaddr *)&a, sizeof a) != 0 || listen(ls, 2) != 0) {
         if (ls >= 0) close(ls);
         s_task_alive = false;
-        vTaskDelete(NULL);
+        mem_task_exit();
         return;
     }
     while (s_run) {
@@ -229,7 +230,7 @@ static void srv_task(void *arg)
     for (int i = 0; i < MAX_CLIENTS; i++) drop(i);
     close(ls);
     s_task_alive = false;
-    vTaskDelete(NULL);
+    mem_task_exit();
 }
 
 void slinke_start(void)
@@ -239,7 +240,7 @@ void slinke_start(void)
     for (int i = 0; i < MAX_CLIENTS; i++) s_c[i].fd = -1;
     s_run = true;
     cli_frame_hook_add(on_frame);
-    xTaskCreate(srv_task, "slink_slke", 4096, NULL, 4, NULL);
+    mem_task(srv_task, "slink_slke", mem_stack(6144, 4096), NULL, 4, NULL);
 }
 
 void slinke_stop(void)

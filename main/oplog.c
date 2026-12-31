@@ -11,6 +11,7 @@
 #include "esp_timer.h"
 #include "esp_system.h"
 #include "esp_heap_caps.h"
+#include "mem.h"
 #include "nvs.h"
 #include "oplog.h"
 #include "state.h"
@@ -136,6 +137,7 @@ static void cnt_save(void)
     nvs_set_blob(h, "opcnt", &c, sizeof c);
     nvs_commit(h); nvs_close(h);
 }
+static void cnt_save_job(void *arg) { cnt_save(); }
 void oplog_flush(void) { if (s_mtx && s_dirty) cnt_save(); }
 
 void oplog_reset_counters(void)
@@ -184,7 +186,7 @@ static void tick_task(void *arg)
             else if (x != lastx) { lastx = x; chg = now; pend = 1; psrc = auto_src(OPL_VOLUME); }
             if (pend && now - chg >= 3000000 && x >= 0) { oplog_add_src(OPL_VOLUME, 0, (uint16_t)x, psrc); pend = 0; }
         } else pend = 0;
-        if (s_dirty && now - saved > 1800LL * 1000000) { saved = now; cnt_save(); }
+        if (s_dirty && now - saved > 1800LL * 1000000) { saved = now; mem_run_internal(cnt_save_job, NULL, 4096); }          /* this task's stack is in the PSRAM: no flash from it */
     }
 }
 
@@ -197,7 +199,7 @@ void oplog_init(void)
     if (s_cnt.magic != CNT_MAGIC) { memset(&s_cnt, 0, sizeof s_cnt); s_cnt.magic = CNT_MAGIC; }
     apply_depth(g_set.oplog_depth);
     oplog_add(OPL_BOOT, (uint8_t)esp_reset_reason(), 0);
-    xTaskCreate(tick_task, "slink_oplog", 3072, NULL, 2, NULL);
+    mem_task(tick_task, "slink_oplog", mem_stack(5120, 3072), NULL, 2, NULL);
 }
 
 size_t oplog_json(char *b, size_t sz, unsigned max_events)

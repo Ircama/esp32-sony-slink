@@ -19,9 +19,11 @@ CONFIG_ESP_WIFI_RX_BA_WIN=4
 CONFIG_ESP_WIFI_TX_BA_WIN=4
 CONFIG_ESP_WIFI_MGMT_SBUF_NUM=16
 
-# lwIP: IPv4 only, smaller TCP windows (the portal sends small messages). The number of sockets stays at 16 (sdkconfig.defaults): with 10 the HTTP and
+# lwIP: IPv4 only, smaller TCP windows (the portal sends small messages). The number of sockets stays at 16 on this chip: with 10 the HTTP and
 # HTTPS servers (open connections + listening and control sockets), mDNS and the Hue SSDP socket did not fit and the portal stopped answering after HUE ON.
 CONFIG_LWIP_IPV6=n
+CONFIG_LWIP_MAX_SOCKETS=16
+CONFIG_LWIP_MAX_ACTIVE_TCP=16
 CONFIG_LWIP_MAX_LISTENING_TCP=8
 CONFIG_LWIP_MAX_UDP_PCBS=8
 CONFIG_LWIP_TCP_SND_BUF_DEFAULT=2880

@@ -4,6 +4,7 @@
 #     device downloads its updates from ("OTA UPDATE", or Settings > Firmware update):
 #       slink-<chip>.bin           application image: what the over-the-air update installs (the same file can be pushed with tools/ota_push.py)
 #       slink-<chip>-factory.bin   bootloader + partition table + application, for the first flash over USB (esptool write_flash 0x0 ...)
+#       slink-esp32s3-matter*.bin  the same two files for the ESP32-S3 build with Matter
 #       SHA256SUMS.txt
 #   The ESP32-H2 has no WiFi: its files are for USB flashing only.
 name: Firmware
@@ -42,9 +43,25 @@ jobs:
           path: out/*.bin
           if-no-files-found: error
 
+  matter:                                      # ESP32-S3 with Matter (docs/MATTER.md): esp-matter is installed from scratch, much slower than the other builds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Free disk space                  # esp-matter and its submodules take several GB
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL
+      - name: Build esp32s3 with Matter
+        run: docker run --rm -v "$PWD:/project" -w /project espressif/idf:v6.1 bash tools/ci_build_matter.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firmware-esp32s3-matter
+          path: out/*.bin
+          if-no-files-found: error
+
   release:
     if: startsWith(github.ref, 'refs/tags/v')
-    needs: build
+    needs: [build, matter]
     runs-on: ubuntu-latest
     permissions:
       contents: write

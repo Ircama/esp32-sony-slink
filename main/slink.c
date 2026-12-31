@@ -13,6 +13,7 @@
 #include "esp_timer.h"
 #include "esp_rom_sys.h"
 #include "slink.h"
+#include "mem.h"
 
 /* Single-pin mode: one GPIO, open-drain, reads and drives the S-Link line. */
 #ifdef CONFIG_SLINK_SINGLE_PIN
@@ -217,7 +218,7 @@ static void blink_task(void *arg)
 int slink_blink(int l1, int d1, int l2, int d2, int n)
 {
     if (d1 < 1 || d2 < 1 || n < 0) return -1;
-    if (!s_blink_task && xTaskCreate(blink_task, "slink_blink", 4096, NULL, 4, &s_blink_task) != pdPASS) return -2;   /* the test generator exists only once BLINK is used: 4 KB of stack that most devices never need */
+    if (!s_blink_task && mem_task(blink_task, "slink_blink", mem_stack(4096, 3072), NULL, 4, &s_blink_task) != pdPASS) return -2;   /* the test generator exists only once BLINK is used: a stack that most devices never need */
     s_manual = true;
     s_blink.l1 = l1; s_blink.d1 = d1; s_blink.l2 = l2; s_blink.d2 = d2; s_blink.n = n;
     s_blink_req++;
@@ -409,14 +410,14 @@ int slink_send(const uint8_t *data, size_t len, int repeat)
     if (s_manual) return -3;   /* BLINK/LEVEL test active */
     if (repeat < 1) repeat = 1;
 
-    rmt_symbol_word_t syms[1 + 8 * SLINK_MAX_FRAME];
+    xSemaphoreTake(s_tx_mutex, portMAX_DELAY);
+    /* static, filled under the mutex: the RMT interrupt reads it, so it stays in the internal RAM whatever the caller's stack is (some are in the PSRAM) */
+    static rmt_symbol_word_t syms[1 + 8 * SLINK_MAX_FRAME];
     size_t n = 0;
     syms[n++] = sym(SLINK_MARK_SYNC);
     for (size_t i = 0; i < len; i++)
         for (int b = 7; b >= 0; b--)
             syms[n++] = sym(((data[i] >> b) & 1) ? SLINK_MARK_ONE : SLINK_MARK_ZERO);
-
-    xSemaphoreTake(s_tx_mutex, portMAX_DELAY);
     int rc = 0;
     for (int r = 0; r < repeat; r++) {
         if (!wait_line_ready()) { rc = -2; break; }

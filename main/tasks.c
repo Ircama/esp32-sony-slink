@@ -9,6 +9,8 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "freertos/semphr.h"
+#include "freertos/freertos_debug.h"
+#include "esp_memory_utils.h"
 #include "esp_timer.h"
 #include "net.h"
 
@@ -18,6 +20,16 @@ static unsigned s_snap_n, s_snap_cap;
 static configRUN_TIME_COUNTER_TYPE s_snap_total;
 static int64_t s_snap_at;
 static SemaphoreHandle_t s_mtx;
+
+/* The size in bytes of a task's stack (uxTaskGetSystemState gives only its base and what was never used): the end is in the task's snapshot. 0 = not known. */
+unsigned task_stack_size(const TaskStatus_t *t)
+{
+    TaskSnapshot_t s;
+    if (vTaskGetSnapshot(t->xHandle, &s) != pdTRUE || !s.pxEndOfStack || s.pxEndOfStack <= t->pxStackBase) return 0;
+    size_t n = (size_t)((const uint8_t *)s.pxEndOfStack - (const uint8_t *)t->pxStackBase);
+    n = (n + 16) & ~(size_t)15;                                /* the end is aligned down to 16 bytes */
+    return n < 0x20000 ? (unsigned)n : 0;
+}
 
 size_t tasks_json(char *b, size_t sz)
 {
@@ -38,8 +50,11 @@ size_t tasks_json(char *b, size_t sz)
             configRUN_TIME_COUNTER_TYPE c = a[i].ulRunTimeCounter;
             if (win) for (unsigned k = 0; k < s_snap_n; k++) if (s_snap[k].h == a[i].xHandle) { c = (configRUN_TIME_COUNTER_TYPE)(c - s_snap[k].c); break; }
             double cpu = dt ? (double)c * 100.0 / (double)dt : 0;
-            int w = snprintf(b + n, sz - n, "%s{\"n\":\"%s\",\"p\":%u,\"c\":%.1f,\"m\":%u,\"s\":%d}", i ? "," : "", a[i].pcTaskName, (unsigned)a[i].uxCurrentPriority,
-                             cpu, (unsigned)(a[i].usStackHighWaterMark * sizeof(StackType_t)), (int)a[i].eCurrentState);
+            BaseType_t core = xTaskGetCoreID(a[i].xHandle);
+            /* i = task number, z = stack size, m = the part never used, x = the stack is in the PSRAM, k = core (-1 = any) */
+            int w = snprintf(b + n, sz - n, "%s{\"i\":%u,\"n\":\"%s\",\"p\":%u,\"c\":%.1f,\"m\":%u,\"z\":%u,\"x\":%d,\"k\":%d,\"s\":%d}", i ? "," : "",
+                             (unsigned)a[i].xTaskNumber, a[i].pcTaskName, (unsigned)a[i].uxCurrentPriority, cpu, (unsigned)(a[i].usStackHighWaterMark * sizeof(StackType_t)),
+                             task_stack_size(&a[i]), esp_ptr_external_ram(a[i].pxStackBase) ? 1 : 0, core == tskNO_AFFINITY ? -1 : (int)core, (int)a[i].eCurrentState);
             if (w < 0 || (size_t)w >= sz - n) { n = 0; break; }                    /* does not fit: nothing rather than a broken frame */
             n += (size_t)w;
         }

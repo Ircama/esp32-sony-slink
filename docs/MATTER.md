@@ -11,7 +11,7 @@ Matter is a separate firmware, **experimental**, **ESP32-S3 only** (see [Status]
 
 ## Using it
 
-Install the Matter image (`tools/build_matter.sh` builds it; over WiFi `python tools/ota_push.py <host> out/slink-esp32s3-matter.bin`, or the first time over USB `slink-esp32s3-matter-factory.bin` at 0x0). Then *Settings › Interfaces › Matter* (the card only appears in this build) or the console:
+Install the Matter image (`slink-esp32s3-matter.bin` of a [release](https://github.com/Ircama/esp32-sony-slink/releases), or built with `tools/build_matter.sh`; `OTA UPDATE` on a Matter device downloads this same file; over WiFi `python tools/ota_push.py <host> out/slink-esp32s3-matter.bin`, or the first time over USB `slink-esp32s3-matter-factory.bin` at 0x0). Then *Settings › Interfaces › Matter* (the card only appears in this build) or the console:
 
 | Command | |
 |---|---|
@@ -31,7 +31,7 @@ Pairing: in the app add a Matter device and scan the QR code, or type the **manu
 - **Not certified.** The device uses the test vendor id `0xFFF1` and test attestation certificates, so Google Home and others show a warning ("uncertified device") when pairing. It is meant for personal use.
 - **Matter takes over Bluetooth.** Its commissioning uses the Bluetooth host, so while Matter is on the Bluetooth UART / the portal over Bluetooth (GitHub Pages) are off. WiFi, the portal, HTTPS, Hue, MQTT and the MCP server keep working.
 - **Reset loop guard.** If the last restart was a crash, Matter switches itself off (nobody has a USB cable on the amplifier): `MATTER ON` tries again.
-- **Memory.** Measured on the S3 with Matter on: free internal RAM 22.7 KB (minimum seen 12.3 KB; the same build without Matter keeps about 39 KB), PSRAM 2 MB almost untouched. Matter makes many small allocations, so this build sends everything from 512 bytes up to the PSRAM (`CONFIG_SPIRAM_MALLOC_ALWAYSINTERNAL=512` in `sdkconfig.defaults.matter`; the standard S3 build keeps 4096): that raised the free internal RAM from 16.0 to 22.7 KB and the minimum from 8.4 to 12.3 KB. The image is 1.81 MB in a 1.97 MB slot (8 % free); the standard image is 1.53 MB. There is little room left on a 4 MB flash.
+- **Memory.** Since version 1.1 esp-matter's data model and the CHIP stack allocate from the PSRAM (`CONFIG_ESP_MATTER_MEM_ALLOC_MODE_EXTERNAL`, `CONFIG_CHIP_MEM_ALLOC_MODE_EXTERNAL`), so Matter needs a board **with PSRAM** and does not start without it. Measured on the S3 with Matter on and two ecosystems paired, just after the start: free internal RAM about 149 KB (minimum seen 80 KB); version 1.0 had 22.7 KB. The image is 1.89 MB in a 1.97 MB slot (**4 % free**): there is little room left on a 4 MB flash.
 - Settings added: `matter` (on/off), `matter_max`, `matter_name`, and the random passcode and discriminator (not exported by `CFG`).
 
 ## Building
@@ -48,7 +48,7 @@ git clone --depth 1 --branch release/v1.6.1 https://github.com/espressif/esp-mat
 tools/build_matter.sh        # out/slink-esp32s3-matter.bin and out/slink-esp32s3-matter-factory.bin
 ```
 
-About 8 GB for the sources; the first build compiles the Matter SDK (30-40 minutes). The normal builds (PlatformIO, GitHub Actions) do not change: `CMakeLists.txt` and `main/CMakeLists.txt` add `esp_matter` and `main/matter.cpp` only when the environment has `SLINK_MATTER` and `ESP_MATTER_PATH`; in every other build `MATTER` answers that Matter is not in this build (the empty versions are in `main/matter.h`). The extra settings of the Matter build are in `sdkconfig.defaults.matter`; the partition table is the same as the standard one, so the settings survive moving between the two firmwares.
+About 8 GB for the sources; the first build compiles the Matter SDK (30-40 minutes). GitHub Actions builds it in a job of its own (`tools/ci_build_matter.sh`). The normal builds (PlatformIO, the other CI jobs) do not change: `CMakeLists.txt` and `main/CMakeLists.txt` add `esp_matter` and `main/matter.cpp` only when the environment has `SLINK_MATTER` and `ESP_MATTER_PATH`; in every other build `MATTER` answers that Matter is not in this build (the empty versions are in `main/matter.h`). The extra settings of the Matter build are in `sdkconfig.defaults.matter`; the partition table is the same as the standard one, so the settings survive moving between the two firmwares.
 
 ## How it works
 
@@ -67,7 +67,7 @@ Found with the first real controller, and what was done about each (not yet chec
 - **Manufacturer and model were empty in Apple Home.** The device did not provide its identity (Basic Information cluster): now vendor *Ircama*, product *S-Link bridge*, label *Sony S-Link / Control-A1 bridge*, part number the chip, serial number the WiFi MAC, product URL the project page (a custom `DeviceInstanceInfoProvider`; the vendor id is still the test one, `0xFFF1`).
 - The text "Please scan with your CHIPTool app" is not written by the firmware: it belongs to the page of the Matter project that the *QR code* link opens (an online QR generator). CHIPTool is the project's reference controller app; the same QR is read by Apple Home.
 
-Memory: with the device already paired the Matter stack takes about 19 KB of internal RAM (free 93 KB, minimum 39 KB with the portal, HTTPS and Matter on); while the pairing window is open it takes about 89 KB more, because Matter then starts its own Bluetooth stack for the commissioning.
+Memory (measured with version 1.0, before the allocations moved to the PSRAM): with the device already paired the Matter stack takes about 19 KB of internal RAM (free 93 KB, minimum 39 KB with the portal, HTTPS and Matter on); while the pairing window is open it takes about 89 KB more, because Matter then starts its own Bluetooth stack for the commissioning.
 
 Verified on the real bridge (ESP32-S3 with PSRAM, WiFi + HTTPS + Hue + web portal on):
 

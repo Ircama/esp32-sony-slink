@@ -34,7 +34,14 @@ CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS=y
 
 # Web portal
 CONFIG_HTTPD_WS_SUPPORT=y
-CONFIG_LWIP_MAX_SOCKETS=16
+# 24 sockets: up to 6 connections each on the HTTP and HTTPS servers, their own 3, and mDNS, Hue, TCP console, Slink-e, MQTT, OTA
+CONFIG_LWIP_MAX_SOCKETS=24
+CONFIG_LWIP_MAX_ACTIVE_TCP=24
+# HTTPS speed: session tickets (a browser resumes its TLS session without a new handshake) and the hook that raises the CPU clock at the ClientHello (web.c)
+CONFIG_ESP_TLS_SERVER_SESSION_TICKETS=y
+CONFIG_ESP_HTTPS_SERVER_CERT_SELECT_HOOK=y
+# app_main starts every interface; its stack is given back when it returns
+CONFIG_ESP_MAIN_TASK_STACK_SIZE=5120
 # HTTPS web portal with the device's own CA (tls.c): the https server and the X.509 writer of mbedTLS
 CONFIG_ESP_HTTPS_SERVER_ENABLE=y
 CONFIG_MBEDTLS_X509_CREATE_C=y

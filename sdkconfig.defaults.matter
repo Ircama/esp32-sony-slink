@@ -161,3 +161,7 @@ CONFIG_SUPPORT_MEDIA_FILE_MANAGEMENT_CLUSTER=n
 
 # TC_RR_1_1 requires MaxGroupKeysPerFabric >= 4 (chip esp32 Kconfig defaults to 3)
 CONFIG_MAX_GROUP_KEYS_PER_FABRIC=4
+
+# esp-matter's data model and the CHIP stack allocate from the PSRAM (esp-matter's own default is the internal RAM). No fallback: main/matter.cpp does not start Matter without PSRAM.
+CONFIG_ESP_MATTER_MEM_ALLOC_MODE_EXTERNAL=y
+CONFIG_CHIP_MEM_ALLOC_MODE_EXTERNAL=y
