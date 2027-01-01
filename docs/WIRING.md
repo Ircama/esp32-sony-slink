@@ -172,6 +172,10 @@ flowchart LR
 
 **Programming.** The module has a **USB** port, used for the **initial programming** (`pio run -e esp32s3 -t upload`, or the factory image of the release written with `esptool.py`: see the README). Once the firmware is installed, the module can be **updated over WiFi** (OTA), without opening the amplifier again: from the portal (Settings › Firmware update), with `OTA UPDATE`, or by pushing a `.bin` with `tools/ota_push.py` after `OTA PUSH ON` (see the README, *Firmware update over WiFi*).
 
+## Waking from sleep
+
+Switching off (`SLEEP`, see the [README](../README.md#switching-off)) needs **no change to the hardware**: when the amplifier pulls the bus low, the MOSFET passes it to the ESP32 pin, which wakes the chip. The gate must stay at 3.3 V while the chip sleeps (it does, on the 3V3 pin of the board), and the pin needs its pull-up: the internal one (`PAD ODPU`) is kept on, with `PAD OD` use an external resistor (about 10 kohm to 3.3 V).
+
 ## Notes
 - Measure the idle voltage between tip and sleeve (unit on or in standby): ≤ 3.6 V → direct connection is within specification; ~5 V → use A.
 - Sources: [Bradley Univ. S-Link gateway](https://cegt201.bradley.edu/projects/proj2001/sonyntwk/SLink.PDF), [Ircama/Sony_SLink](https://github.com/Ircama/Sony_SLink),

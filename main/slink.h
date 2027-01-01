@@ -26,6 +26,10 @@ int  slink_send(const uint8_t *data, size_t len, int repeat);
 /* Wait up to timeout_ms for a received frame. */
 bool slink_receive(slink_frame_t *f, uint32_t timeout_ms);
 int slink_line_level(void);   /* 1 = idle/high, 0 = low */
+/* Sleep (power.c): wake-up when the bus pin goes low. 0 = armed. After a light sleep slink_sleep_resume_light() puts the receiver back. */
+int  slink_sleep_arm_deep(void);
+int  slink_sleep_arm_light(void);
+void slink_sleep_resume_light(bool woke);
 int  slink_led_set(int gpio, bool invert);        /* gpio<0: off. LED on while line is low */
 int  slink_blink(int l1, int d1, int l2, int d2, int n);
 int  slink_level(int lvl);

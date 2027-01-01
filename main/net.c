@@ -226,6 +226,7 @@ void net_boost(void)
 static int eff_listen(void) { return g_set.lis ? g_set.lis : (g_set.eco ? 3 : 0); }
 static int pw_key(void) { return (int)g_set.eco | (g_set.txp << 1) | (g_set.wps << 8) | (g_set.lis << 10); }
 
+static volatile bool s_suspended;                 /* going to sleep: nothing runs */
 static uint8_t s_on[SVC_N];                       /* interfaces / functions started by net_apply (the RAM of each is measured at its first start) */
 static bool s_wifi_pend;                           /* WiFi started, its RAM is measured when the IP address arrives */
 static bool s_mdns_measure;
@@ -298,9 +299,9 @@ void net_apply(void)
     xSemaphoreTake(s_mtx, portMAX_DELAY);
 
     power_apply();
-    SVC(SVC_BLE, g_set.ble && !(g_set.matter && matter_available()), ble_nus_start(), ble_nus_stop());   /* Matter has the Bluetooth host (commissioning) */
+    SVC(SVC_BLE, !s_suspended && g_set.ble && !(g_set.matter && matter_available()), ble_nus_start(), ble_nus_stop());   /* Matter has the Bluetooth host (commissioning) */
 
-    bool want_wifi = NET_WANTED && g_set.ssid[0];
+    bool want_wifi = !s_suspended && NET_WANTED && g_set.ssid[0];
     wifi_apply(want_wifi);
     if (s_have_ip && s_wifi_pend) { s_wifi_pend = false; svc_done(SVC_WIFI); }            /* before the services below start */
 
@@ -320,6 +321,12 @@ void net_apply(void)
     mdns_apply(up && g_set.web, up && g_set.app);
     xSemaphoreGive(s_mtx);
     notify(NB_NET);
+}
+
+void net_suspend(bool on)
+{
+    s_suspended = on;
+    net_apply();
 }
 
 void net_status(char *b, size_t n)
@@ -374,7 +381,7 @@ static size_t net_json(char *b, size_t sz)
     const char *wifi = !g_set.ssid[0] ? "none" : !NET_WANTED ? "idle" : s_have_ip ? "connected" : "connecting";
     wifi_ap_record_t ap;
     int rssi = s_have_ip && esp_wifi_sta_get_ap_info(&ap) == ESP_OK ? ap.rssi : 0;
-    P("{\"t\":\"net\",\"ble\":%d,\"web\":%d,\"app\":%d,\"eco\":%d,\"bleConn\":%d,\"bleCustom\":%d,\"blePw\":%d,\"bleName\":", g_set.ble, g_set.web, g_set.app, g_set.eco, ble_nus_connected(), g_set.ble_name[0] != 0, g_set.ble_pass[0] != 0);
+    P("{\"t\":\"net\",\"ble\":%d,\"web\":%d,\"app\":%d,\"eco\":%d,\"sleep\":%d,\"bleConn\":%d,\"bleCustom\":%d,\"blePw\":%d,\"bleName\":", g_set.ble, g_set.web, g_set.app, g_set.eco, (int)g_set.sleep_mode, ble_nus_connected(), g_set.ble_name[0] != 0, g_set.ble_pass[0] != 0);
     J(ble_nus_name());
     { char bm[20], wm[20]; uint8_t m[6] = {0}; ble_nus_mac(bm, sizeof bm); esp_read_mac(m, ESP_MAC_WIFI_STA);
       snprintf(wm, sizeof wm, "%02X:%02X:%02X:%02X:%02X:%02X", m[0], m[1], m[2], m[3], m[4], m[5]); P(",\"bleMac\":\"%s\",\"wifiMac\":\"%s\"", bm, wm); }

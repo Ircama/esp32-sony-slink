@@ -159,6 +159,7 @@ Host → ESP (one line per command, case-insensitive):
 | `MQTT <mqtt://host[:port]> [user] [password]` / `MQTT CLEAR` | MQTT broker (saved; plain TCP only, no TLS) |
 | `HOSTNAME <name>` | host name and mDNS (`<name>.local`, default `slink`) |
 | `ECO ON\|OFF` | low-power profile (default **ON**, saved): WiFi in *max modem sleep* (wakes every 3 beacons, ~0.3 s), 20 MHz channel, 11 dBm TX power, CPU 40–80 MHz with automatic scaling. With OFF: minimum modem sleep, 20 dBm, CPU 160/240 MHz. No light sleep: the S-Link receiver needs interrupt latency in the microseconds. On ESP32-C6 (WiFi 6) an individual Target Wake Time agreement (500 ms interval) is also requested when the router supports it; not tried on a real board yet |
+| `SLEEP [OFF\|DEEP\|LIGHT\|NOW]` | **switching the board off** (default `OFF` = disabled, saved): choose the mode, then `SLEEP NOW` (or the *Switch off* button in Statistics); see [Switching off](#switching-off) |
 | `WIFIPWR [tx ps listen]` | WiFi power: TX power 2-20 dBm or `AUTO`, power save `AUTO\|NONE\|MIN\|MAX`, listen interval 1-10 beacons or `AUTO`; saved. Also in Settings › WiFi power |
 | `OTA [UPDATE [url] [FORCE] \| URL [url\|DEFAULT] \| PASS [text\|OFF] \| TOKEN [text\|OFF] \| PUSH ON\|OFF \| PULL ON\|OFF \| ROLLBACK]` | firmware update over WiFi (WiFi chips), see [Firmware update over WiFi](#firmware-update-over-wifi-ota) |
 | `OPLOG` / `OPLOG LIST [n]` / `OPLOG SET <depth> [mask]` / `OPLOG CLEAR` / `OPLOG RESET` | the **operations log** and the time counters: status and counters; the last events as text; the events kept (0 = off) and what is recorded (mask: 1 power, 2 input, 4 mute, 8 volume, 16 sound field, 32 radio, 64 system, 128 RDS station names; saved); empty the log; reset the counters. `GET /api/oplog?n=<events>` (or `@GET oplog` over Bluetooth, the newest 60). **Blocked in the MCP server.** |
@@ -249,6 +250,21 @@ Build notes: the ESP32-S3 build uses the 2 MB of PSRAM of the S3FH4R2 board (`sd
 first build); partition table in `partitions.csv` (two app slots of 1.9 MB for the over-the-air update, flash 4 MB). After changing
 `sdkconfig.defaults` delete the generated `sdkconfig.esp32s3` / `sdkconfig.esp32c3` / `sdkconfig.esp32c6` to regenerate them
 (they are git-ignored).
+
+## Switching off
+
+The board can be put to sleep until there is traffic on the S-Link bus. It is **disabled by default**: choose the mode in *Settings › Device › Switching off* (or `SLEEP DEEP` / `SLEEP LIGHT`), then the **Switch off** button appears in *Statistics › System* (or `SLEEP NOW`). The button is hidden while switching off is disabled.
+
+| Mode | Wake-up | The message that wakes it | Chip current (datasheet order of magnitude) |
+|---|---|---|---|
+| **Deep sleep** | a restart | **lost** | microamps |
+| **Light sleep** | under a millisecond, RAM kept | may be decoded (not verified) | hundreds of microamps or more, with PSRAM |
+
+- **While it sleeps nothing answers**: no portal, MQTT, Hue, Matter or Bluetooth, so the amplifier cannot be switched on from the phone. Only the bus wakes the board: something on it has to transmit (check with the console that `RX` lines appear when you switch the amplifier on with its button or remote).
+- The wake-up is the bus pin going low, through the same wiring as usual ([`docs/WIRING.md`](docs/WIRING.md)); the internal pull-up stays on while asleep (with `PAD OD` an external one is needed). It is refused while the line is low, for instance with the amplifier unplugged from the mains.
+- Deep sleep needs a pin that can wake the chip: GPIO8 on the **ESP32-S3** is one. On other chips only some pins can (for instance GPIO 0-5 on the C3): `SLEEP NOW` says so, and light sleep works on any pin.
+- Light sleep is refused while Matter is on.
+- The figures are for the chip alone: the regulator and LEDs of a development board can draw much more. Not measured here.
 
 ## Philips Hue (Alexa)
 

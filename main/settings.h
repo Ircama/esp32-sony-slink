@@ -6,6 +6,7 @@ typedef struct {
     bool ble;               /* UART over BLE GATT (Nordic UART Service) */
     bool web;               /* web portal (HTTP + WebSocket) */
     bool app;               /* WiFi application interface: raw TCP console + MQTT bridge (Home Assistant discovery) */
+    uint8_t sleep_mode;     /* switching the board off (power.h SLEEP_*): 0 disabled (default), 1 deep sleep, 2 light sleep */
     bool eco;               /* low-power profile (default ON): WiFi max modem sleep, CPU 40-80 MHz, reduced TX power */
     char ssid[33];
     char pass[65];

@@ -10,6 +10,7 @@
 
 void net_init(void);                        /* after cli_start(): applies the saved settings */
 void net_apply(void);                       /* re-read g_set and start/stop BLE, WiFi and services accordingly */
+void net_suspend(bool on);                  /* going to sleep (power.c): everything off, and back; not saved */
 void net_status(char *buf, size_t n);       /* multi-line human readable status (CRLF separated) */
 bool net_have_ip(void);
 uint32_t net_ip4(void);                     /* IPv4 address in network byte order (0 = none) */

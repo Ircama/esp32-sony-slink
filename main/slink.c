@@ -13,6 +13,11 @@
 #include "esp_timer.h"
 #include "esp_rom_sys.h"
 #include "slink.h"
+#include "esp_sleep.h"
+#include "soc/soc_caps.h"
+#if SOC_RTCIO_INPUT_OUTPUT_SUPPORTED
+#include "driver/rtc_io.h"
+#endif
 #include "mem.h"
 
 /* Single-pin mode: one GPIO, open-drain, reads and drives the S-Link line. */
@@ -367,6 +372,65 @@ int slink_set_pad(int mode)
     return 0;
 }
 
+/* ---- sleep ---- */
+int slink_sleep_arm_deep(void)
+{
+    const int g = s_gpio;
+    const bool pull = s_pad == SLINK_PAD_OD_PULLUP;    /* the same pull-up as when awake (the MOSFET source has no other one) */
+#if SOC_PM_SUPPORT_EXT0_WAKEUP                          /* ESP32-S3 */
+    if (pull) rtc_gpio_pullup_en(g); else rtc_gpio_pullup_dis(g);
+    rtc_gpio_pulldown_dis(g);
+    return esp_sleep_enable_ext0_wakeup(g, 0) == ESP_OK ? 0 : -1;          /* keeps the RTC peripherals, so the pull-up stays */
+#elif SOC_PM_SUPPORT_EXT1_WAKEUP                        /* ESP32-C6, C5, H2 */
+    if (esp_sleep_enable_ext1_wakeup_io(1ULL << g, ESP_EXT1_WAKEUP_ANY_LOW) != ESP_OK) return -1;
+#if SOC_RTCIO_INPUT_OUTPUT_SUPPORTED
+    if (pull) rtc_gpio_pullup_en(g); else rtc_gpio_pullup_dis(g);
+    rtc_gpio_pulldown_dis(g);
+#endif
+    return 0;
+#elif SOC_GPIO_SUPPORT_HP_PERIPH_PD_SLEEP_WAKEUP        /* ESP32-C3: sets the pull-up itself */
+    (void)pull;
+    return esp_sleep_enable_gpio_wakeup_on_hp_periph_powerdown(1ULL << g, ESP_GPIO_WAKEUP_GPIO_LOW) == ESP_OK ? 0 : -1;
+#else
+    (void)g; (void)pull;
+    return -1;
+#endif
+}
+
+int slink_sleep_arm_light(void)
+{
+    const int g = s_gpio;
+    gpio_intr_disable(g);                              /* the wake-up is on a level: the edge interrupt would fire for as long as the line is low */
+    gpio_sleep_sel_dis(g);                             /* the pad stays as it is while asleep */
+    if (gpio_wakeup_enable(g, GPIO_INTR_LOW_LEVEL) != ESP_OK || esp_sleep_enable_gpio_wakeup() != ESP_OK) {
+        slink_sleep_resume_light(false);
+        return -1;
+    }
+    return 0;
+}
+
+void slink_sleep_resume_light(bool woke)
+{
+    const int g = s_gpio;
+    esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_GPIO);
+    gpio_wakeup_disable(g);
+    gpio_set_intr_type(g, GPIO_INTR_ANYEDGE);
+    xQueueReset(s_edge_q);
+    /* The first low pulse after a silent line is a sync (2400 us), and its start happened while asleep: date it back far enough for the
+     * decoder to take it as one when it ends. If it has ended already the frame is lost. */
+    s_last_us = s_last_low_us = esp_timer_get_time() - (woke && gpio_get_level(g) == 0 ? 1800 : 0);
+    gpio_intr_enable(g);
+}
+
+/* After a deep sleep the pin may still belong to the RTC controller or be held: give it back. */
+static void sleep_release(int g)
+{
+#if SOC_RTCIO_INPUT_OUTPUT_SUPPORTED
+    if (rtc_gpio_is_valid_gpio(g)) rtc_gpio_deinit(g);
+#endif
+    gpio_hold_dis(g);
+}
+
 int slink_init(void)
 {
     s_edge_q   = xQueueCreate(256, sizeof(edge_t));
@@ -374,6 +438,7 @@ int slink_init(void)
     s_tx_mutex = xSemaphoreCreateMutex();
 
     gpio_install_isr_service(0);
+    sleep_release(s_gpio);
     if (hw_start(s_gpio) != 0) return -1;
 
     xTaskCreate(decoder_task, "slink_rx", 3072, NULL, 10, NULL);

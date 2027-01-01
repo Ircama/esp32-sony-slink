@@ -33,6 +33,7 @@
 #include "mem.h"
 #include "esp_memory_utils.h"
 #include "matter.h"
+#include "power.h"
 #include "net.h"
 #if SOC_WIFI_SUPPORTED
 #include "tls.h"
@@ -430,6 +431,7 @@ static void help(void)
         "  LINE | BLINK HIGH|LOW <ms> HIGH|LOW <ms> [n] | BLINK OFF | LEVEL HIGH|LOW|OFF   (line tests)" CRLF, slink_get_gpio(), s_echo ? "ON" : "OFF", s_decode ? "ON" : "OFF");
     out("  BLE ON|OFF   WEB ON|OFF   APP ON|OFF   enable/disable BLE UART, web portal, WiFi app interface (saved)" CRLF
         "  REBOOT | RESTART   restart the device (a motorised volume knob loses its position estimate)" CRLF
+        "  SLEEP [OFF|DEEP|LIGHT]  SLEEP NOW   switching off: choose the mode (default OFF = disabled, saved), then NOW sleeps until the S-Link line goes low" CRLF
         "  TIME | TIME SET <epoch seconds> [offset min]   device clock (no battery: NTP over WiFi, or set it from the phone)" CRLF
         "  OPLOG | OPLOG LIST [n] | OPLOG SET <depth> <mask> | OPLOG CLEAR | OPLOG RESET   functional log of the operations (power, input, mute, volume, sound field, radio, system) kept in the PSRAM, and the time counters; SET: events kept (0 = off) and categories (bits: 1 power, 2 input, 4 mute, 8 volume, 16 sound field, 32 radio, 64 system, 128 RDS station names)" CRLF
         "  TASKS [seconds]    every task with what it does, the CPU it uses (since the start, or in the next <seconds>) and its stack margin (to find a task that loops and to size the stacks)" CRLF
@@ -1143,7 +1145,7 @@ static void handle_cmd(char *line)
         do_send(b, 4);
     }
     else if (!strcmp(c0, "BLE") || !strcmp(c0, "WEB") || !strcmp(c0, "APP") || !strcmp(c0, "SLINKE") || !strcmp(c0, "SLINKETX") || !strcmp(c0, "HTTPS") || !strcmp(c0, "HUE") || !strcmp(c0, "MATTER") || !strcmp(c0, "WIFI") ||
-             !strcmp(c0, "MQTT") || !strcmp(c0, "HOSTNAME") || !strcmp(c0, "BLENAME") || !strcmp(c0, "BLEPASS") || !strcmp(c0, "NET") || !strcmp(c0, "ECO") ||
+             !strcmp(c0, "MQTT") || !strcmp(c0, "HOSTNAME") || !strcmp(c0, "BLENAME") || !strcmp(c0, "BLEPASS") || !strcmp(c0, "NET") || !strcmp(c0, "ECO") || !strcmp(c0, "SLEEP") ||
              !strcmp(c0, "VOLCFG") || !strcmp(c0, "UITITLE") || !strcmp(c0, "CFG") || !strcmp(c0, "WIFIPWR")) handle_net(raw, tok, nt);
     else if (!parse_hex_line(line)) out("ERR unknown command (try HELP)\r\n");
 }
@@ -1209,6 +1211,20 @@ static void handle_net(char *raw, char **tok, int nt)
         out("OK %s %s (saved, persistent)" CRLF, c0, v ? "ON" : "OFF");
         if (v && !tx && !g_set.ssid[0]) out("NOTE no WiFi network set: WIFI <ssid> <password>" CRLF);
         if (v && !tx && !g_set.slinke_tx) out("NOTE read-only: SLINKETX ON lets the connected program send to the bus" CRLF);
+    }
+    else if (!strcmp(c0, "SLEEP")) {                                    /* SLEEP [OFF|DEEP|LIGHT|NOW] */
+        const char *a = nt > 1 ? tok[1] : "";
+        if (!strcmp(a, "NOW")) {
+            const char *why = power_sleep();
+            if (why) { out("ERR sleep: %s" CRLF, why); return; }
+            out("OK going to %s sleep: the board wakes when the S-Link line is pulled low" CRLF, power_sleep_name(g_set.sleep_mode));
+        } else if (!strcmp(a, "OFF") || !strcmp(a, "DEEP") || !strcmp(a, "LIGHT")) {
+            g_set.sleep_mode = a[0] == 'D' ? SLEEP_DEEP : a[0] == 'L' ? SLEEP_LIGHT : SLEEP_DISABLED;
+            settings_save();
+            net_notify_state();
+            out("OK SLEEP %s (saved, persistent)" CRLF, a);
+        } else if (nt > 1) out("ERR usage: SLEEP [OFF|DEEP|LIGHT|NOW]" CRLF);
+        else out("SLEEP %s - switching the board off until the S-Link line is pulled low. Usage: SLEEP OFF|DEEP|LIGHT|NOW" CRLF, power_sleep_name(g_set.sleep_mode));
     }
 #if SOC_WIFI_SUPPORTED
     else if (!strcmp(c0, "MATTER")) {                                   /* Matter: MATTER [ON|OFF | MAX <1-100> | NAME <text> | NEWCODE | RESET] */
@@ -1329,6 +1345,7 @@ static void handle_net(char *raw, char **tok, int nt)
             else if (!strcmp(k, "web")) g_set.web = n != 0;
             else if (!strcmp(k, "app")) g_set.app = n != 0;
             else if (!strcmp(k, "eco")) g_set.eco = n != 0;
+            else if (!strcmp(k, "sleep") && n >= 0 && n <= 2) g_set.sleep_mode = (uint8_t)n;
             else if (!strcmp(k, "pad") && n >= 0 && n <= 2) g_set.pad = (unsigned char)n;
             else if (!strcmp(k, "txp") && (n == 0 || (n >= 2 && n <= 20))) g_set.txp = (unsigned char)n;
             else if (!strcmp(k, "wps") && n >= 0 && n <= 3) g_set.wps = (unsigned char)n;
@@ -1371,6 +1388,7 @@ static void handle_net(char *raw, char **tok, int nt)
         } else {
             bool pw = na >= 2 && !strcasecmp(av[1], "PASS");
             out("CFG ble %d" CRLF "CFG web %d" CRLF "CFG app %d" CRLF "CFG eco %d" CRLF "CFG pad %d" CRLF, g_set.ble, g_set.web, g_set.app, g_set.eco, (int)g_set.pad);
+            out("CFG sleep %d" CRLF, (int)g_set.sleep_mode);
             out("CFG txp %d" CRLF "CFG wps %d" CRLF "CFG lis %d" CRLF, (int)g_set.txp, (int)g_set.wps, (int)g_set.lis);
             out("CFG vol_up %d" CRLF "CFG vol_down %d" CRLF "CFG vol_margin %d" CRLF, (int)g_set.vol_up, (int)g_set.vol_down, (int)g_set.vol_margin);
             out("CFG host \"%s\"" CRLF "CFG ssid \"%s\"" CRLF "CFG mqtt_uri \"%s\"" CRLF "CFG mqtt_user \"%s\"" CRLF, g_set.host, g_set.ssid, g_set.mqtt_uri, g_set.mqtt_user);
@@ -1524,6 +1542,7 @@ static const char *task_role(const char *n)
     static const struct { const char *p, *r; } t[] = {
         { "slink_flash", "runs what needs the flash for a task whose stack is in the PSRAM (short lived)" },
         { "slink_rx", "S-Link bus: turns the received pulses into frames" },
+        { "slink_sleep", "puts the board to sleep (SLEEP NOW)" },
         { "slink_blink", "BLINK test signal on the bus line (made at the first BLINK command)" },
         { "slink_out", "prints every frame received from the bus (RX lines) and feeds the state" },
         { "slink_cmd", "executes the command lines of every interface (USB, BLE, web, TCP, MQTT)" },

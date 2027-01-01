@@ -34,6 +34,7 @@ void settings_load(void)
     if (nvs_get_u8(h, "web", &v) == ESP_OK) g_set.web = v;
     if (nvs_get_u8(h, "app", &v) == ESP_OK) g_set.app = v;
     if (nvs_get_u8(h, "eco", &v) == ESP_OK) g_set.eco = v;
+    if (nvs_get_u8(h, "slpm", &v) == ESP_OK && v <= 2) g_set.sleep_mode = v;
     get_str(h, "ssid", g_set.ssid, sizeof g_set.ssid, "");
     get_str(h, "pass", g_set.pass, sizeof g_set.pass, "");
     get_str(h, "host", g_set.host, sizeof g_set.host, "slink");
@@ -82,6 +83,7 @@ void settings_save(void)
     nvs_set_u8(h, "web", g_set.web);
     nvs_set_u8(h, "app", g_set.app);
     nvs_set_u8(h, "eco", g_set.eco);
+    nvs_set_u8(h, "slpm", g_set.sleep_mode);
     nvs_set_str(h, "ssid", g_set.ssid);
     nvs_set_str(h, "pass", g_set.pass);
     nvs_set_str(h, "host", g_set.host);

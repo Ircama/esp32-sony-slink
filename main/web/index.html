@@ -823,6 +823,7 @@ body.hxon .hx{display:block}
     <section class="tab" id="tab-stats" role="tabpanel">
       <div class="grid two">
         <div class="card"><h2>Sistema</h2><dl class="kv" id="stSys"></dl>
+          <div class="row" id="slpRow" style="margin-top:12px" hidden><button class="btn sm danger" id="devSleep" type="button">Spegni</button></div>
           <p class="hint">Sensore interno del chip: indica la temperatura del silicio, non quella dell'ambiente.</p></div>
         <div class="card"><h2>WiFi</h2><dl class="kv" id="stWifi"></dl></div>
         <div class="card"><h2>Connessioni</h2><dl class="kv" id="stConn"></dl></div>
@@ -918,6 +919,7 @@ body.hxon .hx{display:block}
           <h2>Dispositivo</h2>
           <div class="set"><div class="t"><b>Ora del dispositivo</b><span id="devTimeTxt">—</span></div><button class="btn sm" id="timeSync">Sincronizza l’ora</button></div>
           <div class="set"><div class="t"><b>Riavvia il dispositivo</b><span>Riavvio software, un secondo; la pagina si ricollega da sola</span></div><button class="btn sm" id="devReboot">Riavvia</button></div>
+          <div class="set"><div class="t"><b>Spegnimento</b><span>Abilita il pulsante «Spegni» nelle statistiche. La scheda si risveglia quando c’è traffico sul bus S-Link; da spenta il portale non risponde. Deep sleep consuma meno e perde il primo messaggio; Light sleep si risveglia subito e consuma di più</span></div><select class="cp" id="slpSel" aria-label="Spegnimento"><option value="OFF">Disabilitato</option><option value="DEEP">Deep sleep</option><option value="LIGHT">Light sleep</option></select></div>
         </div>
         <div class="card">
           <h2>Registro operazioni</h2>
@@ -1698,6 +1700,13 @@ const TRX = [
   ['Sincronizza l’ora', 'Sync the time', 'Synchroniser l’heure', 'Zeit synchronisieren', 'Sincronizar la hora'],
   ['Riavvia il dispositivo', 'Restart the device', 'Redémarrer l’appareil', 'Gerät neu starten', 'Reiniciar el dispositivo'],
   ['Riavvia', 'Restart', 'Redémarrer', 'Neu starten', 'Reiniciar'],
+  ['Spegni', 'Switch off', 'Éteindre', 'Ausschalten', 'Apagar'],
+  ['Spegnimento', 'Switching off', 'Extinction', 'Ausschalten', 'Apagado'],
+  ['Disabilitato', 'Disabled', 'Désactivé', 'Deaktiviert', 'Desactivado'],
+  ['Abilita il pulsante «Spegni» nelle statistiche. La scheda si risveglia quando c’è traffico sul bus S-Link; da spenta il portale non risponde. Deep sleep consuma meno e perde il primo messaggio; Light sleep si risveglia subito e consuma di più', 'Enables the “Switch off” button in the statistics. The board wakes up when there is traffic on the S-Link bus; while off, the portal does not answer. Deep sleep uses less and loses the first message; light sleep wakes at once and uses more', 'Active le bouton « Éteindre » dans les statistiques. La carte se réveille quand il y a du trafic sur le bus S-Link ; éteinte, le portail ne répond pas. Le deep sleep consomme moins et perd le premier message ; le light sleep se réveille aussitôt et consomme plus', 'Aktiviert die Schaltfläche „Ausschalten“ in der Statistik. Das Board wacht auf, wenn auf dem S-Link-Bus Verkehr ist; ausgeschaltet antwortet das Portal nicht. Deep Sleep braucht weniger und verliert die erste Nachricht; Light Sleep wacht sofort auf und braucht mehr', 'Activa el botón «Apagar» en las estadísticas. La placa se despierta cuando hay tráfico en el bus S-Link; apagada, el portal no responde. Deep sleep consume menos y pierde el primer mensaje; light sleep se despierta al instante y consume más'],
+  ['Spegnere il dispositivo?', 'Switch the device off?', 'Éteindre l’appareil ?', 'Gerät ausschalten?', '¿Apagar el dispositivo?'],
+  ['Il portale e tutte le interfacce non risponderanno finché il bus S-Link non risveglia la scheda (per esempio accendendo l’amplificatore).', 'The portal and every interface will not answer until the S-Link bus wakes the board (for instance by switching the amplifier on).', 'Le portail et toutes les interfaces ne répondront plus tant que le bus S-Link n’aura pas réveillé la carte (par exemple en allumant l’amplificateur).', 'Das Portal und alle Schnittstellen antworten nicht, bis der S-Link-Bus das Board weckt (zum Beispiel durch Einschalten des Verstärkers).', 'El portal y todas las interfaces no responderán hasta que el bus S-Link despierte la placa (por ejemplo, al encender el amplificador).'],
+  ['Mette la scheda in sospensione (SLEEP NOW)', 'Puts the board to sleep (SLEEP NOW)', 'Met la carte en veille (SLEEP NOW)', 'Versetzt das Board in den Ruhezustand (SLEEP NOW)', 'Suspende la placa (SLEEP NOW)'],
   ['Riavvio software, un secondo; la pagina si ricollega da sola', 'Software restart, one second; the page reconnects by itself', 'Redémarrage logiciel, une seconde ; la page se reconnecte seule', 'Software-Neustart, eine Sekunde; die Seite verbindet sich von selbst neu', 'Reinicio por software, un segundo; la página se reconecta sola'],
   ['Riavviare il dispositivo?', 'Restart the device?', 'Redémarrer l’appareil ?', 'Gerät neu starten?', '¿Reiniciar el dispositivo?'],
   ['Si riavvia in un secondo. Con una manopola del volume motorizzata la stima della posizione va persa: il volume andrà riletto o riportato a zero.', 'It restarts in a second. With a motorised volume knob the position estimate is lost: the volume must be read again or brought back to zero.', 'Il redémarre en une seconde. Avec un bouton de volume motorisé, l’estimation de la position est perdue : le volume devra être relu ou ramené à zéro.', 'Es startet in einer Sekunde neu. Bei einem motorisierten Lautstärkeregler geht die Positionsschätzung verloren: die Lautstärke muss neu gelesen oder auf null gebracht werden.', 'Se reinicia en un segundo. Con un mando de volumen motorizado se pierde la estimación de la posición: habrá que releer el volumen o ponerlo a cero.'],
@@ -2296,7 +2305,7 @@ let userAt = 0, userLine = '', busyRetry = 0, infoAt = 0;                       
  * line) plus BUS_GAP for the amplifier's reply; the click is shown as queued meanwhile. Every error reply then belongs to the command sent last.
  * Commands of the device itself (settings, diagnostics) do not touch the bus and go out at once. */
 const BUS_GAP = 600, BUS_MAXWAIT = 4000;
-const LOCAL_CMD = /^(VOLCFG|UITITLE|DECODE|LOOPBACK|PAD|WIFIPWR|CFG|HELP|NET|NAME|OTA)\b/i;     /* NAME (RDS) is a slow read that never errors with 0F: it does not hold the queue */
+const LOCAL_CMD = /^(VOLCFG|UITITLE|DECODE|LOOPBACK|PAD|WIFIPWR|CFG|HELP|NET|NAME|OTA|SLEEP)\b/i;     /* NAME (RDS) is a slow read that never errors with 0F: it does not hold the queue */
 let busQ = [], busTimer = null, busAt = 0, busSentAt = 0, busPend = 0, busUser = false;   /* busAt: last completion; busPend: sent, not yet completed */
 /* Compound commands of the device (STATUS, SETUP, MODEL, INPUTS ...) send many frames, and some of them are answered with "error" BY DESIGN (a code the
  * amplifier does not have, a tuner that is not selected): those errors must not be shown as "Comando non supportato" for the click. busFifo remembers, in the
@@ -3204,7 +3213,7 @@ function svcRows(list) {
 }
 /* the tasks: a panel opened from the Statistics ("Task attivi"), refreshed every 3 s while it is open; the device answers /api/tasks (or @GET tasks over Bluetooth) with the CPU of the last seconds */
 const TASK_ROLES = [
-  ['slink_rx', 'Bus S-Link: trasforma gli impulsi ricevuti in frame'], ['slink_blink', 'Segnale di prova BLINK sulla linea (creato al primo BLINK)'], ['slink_out', 'Stampa i frame ricevuti dal bus (righe RX) e aggiorna lo stato'],
+  ['slink_rx', 'Bus S-Link: trasforma gli impulsi ricevuti in frame'], ['slink_sleep', 'Mette la scheda in sospensione (SLEEP NOW)'], ['slink_blink', 'Segnale di prova BLINK sulla linea (creato al primo BLINK)'], ['slink_out', 'Stampa i frame ricevuti dal bus (righe RX) e aggiorna lo stato'],
   ['slink_flash', 'Accessi alla flash per un task con lo stack in PSRAM (breve)'], ['slink_cmd', 'Esegue le righe di comando di ogni interfaccia (USB, BLE, web, TCP, MQTT)'], ['slink_cli', 'Legge i caratteri digitati sulla porta seriale USB'], ['slink_net', 'Supervisore di rete: WiFi, servizi, pubblicazione dello stato'],
   ['slink_ws', 'Portale web: invia i frame ai client WebSocket'], ['slink_ssdp', 'Philips Hue: risponde alla ricerca SSDP'], ['slink_tcp', 'Console TCP (porta 2323)'], ['slink_slke', 'Server del protocollo Slink-e (porta 2325)'],
   ['slink_blej', 'Pagina Bluetooth: costruisce i frame JSON'], ['slink_ble', 'UART Bluetooth: invia le notifiche'], ['slink_matter', 'Matter: avvia lo stack (termina da solo)'], ['slink_mtr_rep', 'Matter: informa i controller dei cambiamenti'],
@@ -3543,6 +3552,7 @@ const allUrls = n => [...new Set([realUrl(n), n.ip && 'http://' + n.ip + '/', n.
 function renderNet() {
   const n = S.net; if (!n) return;
   const set = (id, v) => { const e = $(id); e.setAttribute('aria-checked', !!v); };
+  fieldSet($('#slpSel'), ['OFF', 'DEEP', 'LIGHT'][n.sleep || 0]); $('#slpRow').hidden = !n.sleep;
   set('#swBle', n.ble); set('#swWeb', n.web); set('#swApp', n.app); set('#swEco', n.eco); set('#swSlke', n.slke); set('#swSlkeTx', n.slkeTx); set('#swHttps', n.https); set('#swHue', n.hue);
   { const hn = $('#hueNameIn'), hm = $('#hueMaxIn'); fieldSet(hn, n.hueName || ''); fieldSet(hm, n.hueMax || 30);
     $('#hueSub').textContent = n.hue ? tr('Attiva: chiedi ad Alexa di cercare i dispositivi · luce «{n}»', { n: n.hueName || 'Amplificatore' }) : tr("L'amplificatore come luce: accensione = alimentazione, luminosità = volume (con un tetto)"); }
@@ -4290,7 +4300,7 @@ function demoStart() {
   S.favs = [{ f: 10480, am: 0, name: 'RADIO 24' }, { f: 9830, am: 0, name: 'VIRGIN' }];
   S.stations = [{ f: 8950, name: 'RAI R1' }, { f: 9390, name: 'RADIO 3' }, { f: 9830, name: 'VIRGIN' }, { f: 10480, name: 'RADIO 24' }, { f: 10690, name: 'RTL 102.5' }];
   S.presets = [{ b: 1, n: 1, f: 10480, fl: 0, name: 'RADIO 24' }, { b: 1, n: 2, f: 8750, fl: 0, name: '' }, { b: 1, n: 3, f: 9830, fl: 0, name: 'VIRGIN' }];
-  S.net = { ble: 1, web: 1, app: 1, eco: 1, bleConn: 0, bleName: 'S-Link-A1B2', ssid: 'CasaWiFi', ip: '192.168.1.42', dns: '', rssi: -52, host: 'slink', wifi: 'connected', mqtt: 'mqtt://192.168.1.10:1883', mqttUser: 'ha', mqttOk: 1, tcp: 0 };
+  S.net = { ble: 1, web: 1, app: 1, eco: 1, sleep: 0, bleConn: 0, bleName: 'S-Link-A1B2', ssid: 'CasaWiFi', ip: '192.168.1.42', dns: '', rssi: -52, host: 'slink', wifi: 'connected', mqtt: 'mqtt://192.168.1.10:1883', mqttUser: 'ha', mqttOk: 1, tcp: 0 };
   render(); renderPresets(); renderStations(); renderTicks();
   ['RX C8 70 04 10 01 B0   ; AMP reply: input status audio=MD video=VIDEO1 power=ON mute=off', 'RX CB 70 1D 00 0C   ; SURROUND reply: sound field 29: Auto Format Decode (00 0C)'].forEach(l => log('rx', l));
 }
@@ -4325,7 +4335,7 @@ function demoCmd(line) {
     return say('OK ota');
   }
   else if (a === 'DECODE' || a === 'LOOPBACK') { if (b === 'ON' || b === 'OFF') DEMO_DG[a] = b.toLowerCase(); return say((b ? 'OK ' : '') + a.toLowerCase() + ' ' + DEMO_DG[a]); }
-  else if (a === 'CFG') { if (b === 'SET' || b === 'APPLY') return say('OK cfg'); ['ble 0', 'web 1', 'app 0', 'eco 1', 'pad 0', 'host "slink"', 'ssid "demo"', 'title_app ""'].forEach(l => say('CFG ' + l)); return say('OK cfg end'); }
+  else if (a === 'CFG') { if (b === 'SET' || b === 'APPLY') return say('OK cfg'); ['ble 0', 'web 1', 'app 0', 'eco 1', 'sleep 0', 'pad 0', 'host "slink"', 'ssid "demo"', 'title_app ""'].forEach(l => say('CFG ' + l)); return say('OK cfg end'); }
   else if (a === 'STATION' || (a === 'FAV' && (b === 'CLEAR' || b === 'PUT'))) return say('OK demo');
   else if (a === 'PAD') { if (b) DEMO_PAD = { ODPU: 0, OD: 1, PP: 2 }[b] ?? +b; return say('PAD ' + DEMO_PAD); }
   else if (a === 'WIFIPWR') { if (c.length > 3) DEMO_PW = c.slice(1, 4).join(' ').toUpperCase(); const w = DEMO_PW.split(' '); return say('WIFIPWR tx=' + w[0] + ' ps=' + w[1] + ' listen=' + w[2]); }
@@ -4346,6 +4356,7 @@ function demoCmd(line) {
   else if (a === 'PRESETS') { setTimeout(() => say('OK 10 presets read'), 800); return; }
   else if (a === 'STATUS' || a === 'EQ' || a === 'NET') { say('OK ' + a.toLowerCase() + ' requested'); }
   else if (a === 'ECO') { S.net.eco = b === 'OFF' ? 0 : 1; }
+  else if (a === 'SLEEP') { if (b === 'NOW') say('OK sleep - demo mode, nothing happens'); else { S.net.sleep = b === 'DEEP' ? 1 : b === 'LIGHT' ? 2 : 0; renderNet(); say('OK SLEEP ' + b); } }
   else if (['DEV', 'REPEAT', 'GAP', 'DECODE', 'LOOPBACK', 'SLINK', 'LED', 'HTTPS', 'HUE', 'MATTER'].includes(a)) { say('OK ' + a.toLowerCase()); }
   else if (a === 'LINE') { say('LINE 1'); return; }
   else if (a === 'FAV') {
@@ -4930,6 +4941,11 @@ function initUiOptions() {
   $('#tApp').value = TITLE.app; $('#tPage').value = TITLE.page; $('#tPwa').value = TITLE.pwa; $('#tName').value = TITLE.name;
   $('#tName').oninput = () => { if ($('#tName').value.trim()) $('#tPwa').value = 'NAME'; };   /* typing a name selects it */
   $('#timeSync').onclick = () => syncTime(true);
+  $('#slpSel').onchange = () => { cmd('SLEEP ' + $('#slpSel').value, { ack: true }); setTimeout(() => cmd('NET', { auto: true }), 900); };
+  $('#devSleep').onclick = async () => {
+    if (!await confirmDlg('Spegnere il dispositivo?', 'Il portale e tutte le interfacce non risponderanno finché il bus S-Link non risveglia la scheda (per esempio accendendo l’amplificatore).', 'Spegni')) return;
+    cmd('SLEEP NOW', { ack: true });
+  };
   $('#devReboot').onclick = async () => {
     if (!await confirmDlg('Riavviare il dispositivo?', 'Si riavvia in un secondo. Con una manopola del volume motorizzata la stima della posizione va persa: il volume andrà riletto o riportato a zero.', 'Riavvia')) return;
     cmd('REBOOT', { ack: true }); setConn(false, 'Riavvio…');

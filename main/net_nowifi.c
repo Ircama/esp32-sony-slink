@@ -34,11 +34,12 @@ static void power_apply(void)
 }
 
 static bool s_ble_on;
+static volatile bool s_suspended;                  /* going to sleep (power.c) */
 
 void net_apply(void)
 {
     power_apply();
-    if (g_set.ble) {
+    if (g_set.ble && !s_suspended) {
         bool first = !s_ble_on;
         if (first) svc_mark(SVC_BLE);
         ble_nus_start();
@@ -47,6 +48,12 @@ void net_apply(void)
         ble_nus_stop();
         if (s_ble_on) { s_ble_on = false; svc_clear(SVC_BLE); }
     }
+}
+
+void net_suspend(bool on)
+{
+    s_suspended = on;
+    net_apply();
 }
 
 size_t net_svc_json(char *b, size_t n)
@@ -63,9 +70,9 @@ size_t net_json_get(char *b, size_t sz)
 {
     char bm[20];
     ble_nus_mac(bm, sizeof bm);
-    int n = snprintf(b, sz, "{\"t\":\"net\",\"ble\":%d,\"web\":0,\"app\":0,\"eco\":%d,\"bleConn\":%d,\"bleCustom\":%d,\"blePw\":%d,\"bleName\":\"%s\",\"bleMac\":\"%s\",\"wifiMac\":\"\",\"wifi\":\"none\",\"rssi\":0,\"ip\":\"\",\"dns\":\"\","
+    int n = snprintf(b, sz, "{\"t\":\"net\",\"ble\":%d,\"web\":0,\"app\":0,\"eco\":%d,\"sleep\":%d,\"bleConn\":%d,\"bleCustom\":%d,\"blePw\":%d,\"bleName\":\"%s\",\"bleMac\":\"%s\",\"wifiMac\":\"\",\"wifi\":\"none\",\"rssi\":0,\"ip\":\"\",\"dns\":\"\","
                             "\"ssid\":\"\",\"host\":\"%s\",\"mqtt\":\"\",\"mqttUser\":\"\",\"mqttOk\":0,\"tcp\":0,\"slke\":0,\"slkeTx\":0,\"slkeN\":0,\"https\":0}",
-                     g_set.ble, g_set.eco, ble_nus_connected(), g_set.ble_name[0] != 0, g_set.ble_pass[0] != 0, ble_nus_name(), bm, g_set.host);
+                     g_set.ble, g_set.eco, (int)g_set.sleep_mode, ble_nus_connected(), g_set.ble_name[0] != 0, g_set.ble_pass[0] != 0, ble_nus_name(), bm, g_set.host);
     return n > 0 && (size_t)n < sz ? (size_t)n : 0;
 }
 
