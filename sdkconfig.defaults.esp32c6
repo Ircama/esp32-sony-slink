@@ -1,0 +1,2 @@
+# With RS-232C the image does not fit the 1.9 MB application slot otherwise: optimize for size.
+CONFIG_COMPILER_OPTIMIZATION_SIZE=y
