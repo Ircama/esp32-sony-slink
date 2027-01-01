@@ -42,7 +42,7 @@ bool rs232_active(void) { return g_set.proto == PROTO_RS232; }
 
 static const char *why(int r)
 {
-    static const char *const t[] = { "acknowledged", "refused (NAK): in standby only power-on and status are accepted", "answered",
+    static const char *const t[] = { "acknowledged", "refused (NAK): the amplifier has no such command, or does not accept it now (in standby only power-on and status)", "answered",
         "not executable now", "the amplifier has no such function", "no answer (cable, level converter, pins, amplifier model?)", "corrupted answer", "the serial port is not open" };
     return t[r];
 }
@@ -57,6 +57,12 @@ static void hexline(const char *dir, const uint8_t *f, int n, const uint8_t *bod
     cli_out("%s" CRLF, line);
 }
 
+/* Status and volume replies carry the zone they are about. */
+static bool other_zone(const uint8_t *b, size_t n, uint8_t zone)
+{
+    return n >= 3 && b[0] == 0xA8 && (b[1] == 0x82 || b[1] == 0x92) && b[2] != zone;
+}
+
 /* A frame the amplifier sent by itself (broadcast mode). Under s_mtx. */
 static void unsolicited(const sony232_rx_t *r)
 {
@@ -67,7 +73,7 @@ static void unsolicited(const sony232_rx_t *r)
         const int n = sony232_build(f, sizeof f, r->body, r->len);
         hexline("RX", f, n, r->body, r->len);
     }
-    state_rs232_feed(r->body, r->len);
+    if (!other_zone(r->body, r->len, s_zone)) state_rs232_feed(r->body, r->len);   /* the state is the one of the chosen zone */
 }
 
 /* Reads what has arrived on its own. Under s_mtx. */
@@ -109,7 +115,8 @@ static int xfer(const uint8_t *body, size_t n, sony232_rx_t *rx, bool verbose)
         case SONY232_BAD: res = R_BADSUM; break;
         case SONY232_GOT_FRAME:
             /* the reply carries the request's product code + 8 and, except for the two error replies, its command */
-            if (rx->len >= 2 && rx->body[0] == (body[0] | 0x08) && (rx->body[1] == body[1] || rx->body[1] == 0x0E || rx->body[1] == 0x0F))
+            if (rx->len >= 2 && rx->body[0] == (body[0] | 0x08) && (rx->body[1] == body[1] || rx->body[1] == 0x0E || rx->body[1] == 0x0F)
+                && !(n >= 3 && other_zone(rx->body, rx->len, body[2])))
                 res = rx->body[1] == 0x0E ? R_NOEXEC : rx->body[1] == 0x0F ? R_NOFUNC : R_DATA;
             else if (s_bc_ok) unsolicited(rx);       /* something else it had to say meanwhile */
             break;
@@ -186,7 +193,7 @@ static void poll_task(void *arg)
     unsigned round = 0;
     for (;;) {
         const unsigned s = g_set.rs_poll;
-        if (s_bc_ok && rs232_active() && state_power() == 1) {
+        if (s_bc_ok && g_set.rs_bcast && rs232_active() && state_power() == 1) {
             const bool k = ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(100)) != 0;
             xSemaphoreTake(s_mtx, portMAX_DELAY);
             if (s_open) listen();
@@ -625,8 +632,11 @@ bool rs232_command(const char *line, char **tok, int nt)
     } else if (!strcmp(c, "PRESETS")) presets(nt > 1 ? atoi(tok[1]) : 0);
     else if (!strcmp(c, "AMPNAME") || !strcmp(c, "MODEL")) {
         const int r = q_model(true);
-        if (c[0] == 'M') { const uint8_t v[2] = {0xA0, 0x80}; xfer(v, 2, NULL, true); }   /* version: asked by the owner of a TA-DA9100ES, issue #1 */
-        if (r == R_DATA) cli_out("OK" CRLF); else cli_out("ERR model name: %s" CRLF, why(r));
+        int v = R_TIMEOUT;                           /* MODEL also asks the version: a TA-DA9100ES answers it, not the name (issue #1) */
+        if (c[0] == 'M') { const uint8_t q[2] = {0xA0, 0x80}; v = xfer(q, 2, NULL, true); }
+        if (r == R_DATA) cli_out("OK" CRLF);
+        else if (v == R_DATA) cli_out("OK version only: this amplifier does not tell its model name" CRLF);
+        else cli_out("ERR model name: %s" CRLF, why(r));
     } else if (!strcmp(c, "ZONE")) {
         const int z = nt > 1 ? (!strcmp(tok[1], "MAIN") ? 1 : atoi(tok[1])) : 0;
         if (z >= 1 && z <= 3) { s_zone = (uint8_t)(z - 1); state_reset(); kick(); cli_out("OK zone %d (power, input, mute and volume act on it; not saved)" CRLF, z); }

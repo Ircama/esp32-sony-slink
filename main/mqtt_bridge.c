@@ -47,43 +47,48 @@ static void disc(const char *comp, const char *obj, const char *name, const char
 
 static void publish_discovery(void)
 {
-    char x[1200];
+    enum { XSZ = 1600, OPTSZ = 1300 };               /* not on the stack of the MQTT task */
+    static char *x, *opts;
+    if (!x && !(x = mem_alloc(XSZ))) return;
+    if (!opts && !(opts = mem_alloc(OPTSZ))) return;
     s_proto = g_set.proto;
     const bool rs = s_proto == PROTO_RS232;
-    snprintf(x, sizeof x, "\"state_topic\":\"%s/state\",\"value_template\":\"{{ 'ON' if value_json.power == 1 else 'OFF' }}\","
+    snprintf(x, XSZ, "\"state_topic\":\"%s/state\",\"value_template\":\"{{ 'ON' if value_json.power == 1 else 'OFF' }}\","
         "\"command_topic\":\"%s/cmd\",\"payload_on\":\"PWRON\",\"payload_off\":\"PWROFF\",\"icon\":\"mdi:power\"", s_base, s_base);
     disc("switch", "power", "Power", x);
-    snprintf(x, sizeof x, "\"state_topic\":\"%s/state\",\"value_template\":\"{{ 'ON' if value_json.mute == 1 else 'OFF' }}\","
+    snprintf(x, XSZ, "\"state_topic\":\"%s/state\",\"value_template\":\"{{ 'ON' if value_json.mute == 1 else 'OFF' }}\","
         "\"command_topic\":\"%s/cmd\",\"payload_on\":\"MUTE\",\"payload_off\":\"UNMUTE\",\"icon\":\"mdi:volume-mute\"", s_base, s_base);
     disc("switch", "mute", "Mute", x);
-    snprintf(x, sizeof x, "\"state_topic\":\"%s/state\",\"value_template\":\"{{ value_json.inName }}\","
-        "\"command_topic\":\"%s/cmd\",\"command_template\":\"INPUT {{ value }}\","
-        "\"options\":[\"TUNER\",\"PHONO\",\"CD\",\"MD\",\"DAT\",\"TAPE\",\"VIDEO1\",\"VIDEO2\",\"VIDEO3\",\"DVD\",\"SAT\",\"TV\"%s],"
-        "\"icon\":\"mdi:import\"", s_base, s_base, rs ? ",\"VIDEO4\",\"VIDEO5\",\"LD\",\"VCD\",\"BD\",\"MULTI\"" : "");
-    disc("select", "input", "Input", x);
-    char opts[900];
     size_t k = 0;
-    for (unsigned i = 0; i < (rs ? 0x20u : 30u) && k < sizeof opts - 40; i++)
-        k += (size_t)snprintf(opts + k, sizeof opts - k, "%s\"%s\"", i ? "," : "", rs ? sony232_sf_name(i) : slink_sf_name(i));
-    snprintf(x, sizeof x, "\"state_topic\":\"%s/state\",\"value_template\":\"{{ value_json.sfName }}\","
+    if (rs) {                                        /* every input the state can name: Home Assistant refuses a value outside the list */
+        for (int c = 0; c <= 0x20 && k < OPTSZ - 16; c++)
+            if (sony232_input_name(c)) k += (size_t)snprintf(opts + k, OPTSZ - k, "%s\"%s\"", k ? "," : "", sony232_input_name(c));
+    } else snprintf(opts, OPTSZ, "\"TUNER\",\"PHONO\",\"CD\",\"MD\",\"DAT\",\"TAPE\",\"VIDEO1\",\"VIDEO2\",\"VIDEO3\",\"DVD\",\"SAT\",\"TV\"");
+    snprintf(x, XSZ, "\"state_topic\":\"%s/state\",\"value_template\":\"{{ value_json.inName }}\","
+        "\"command_topic\":\"%s/cmd\",\"command_template\":\"INPUT {{ value }}\",\"options\":[%s],\"icon\":\"mdi:import\"", s_base, s_base, opts);
+    disc("select", "input", "Input", x);
+    k = 0;
+    for (unsigned i = 0; i < (rs ? SONY232_SF_MAX + 1u : 30u) && k < OPTSZ - 40; i++)
+        k += (size_t)snprintf(opts + k, OPTSZ - k, "%s\"%s\"", i ? "," : "", rs ? sony232_sf_name(i) : slink_sf_name(i));
+    snprintf(x, XSZ, "\"state_topic\":\"%s/state\",\"value_template\":\"{{ value_json.sfName }}\","
         "\"command_topic\":\"%s/cmd\",\"command_template\":\"SFNAME {{ value }}\",\"options\":[%s],\"icon\":\"mdi:surround-sound\"",
         s_base, s_base, opts);
     disc("select", "soundfield", "Sound field", x);
-    snprintf(x, sizeof x, "\"state_topic\":\"%s/state\",\"value_template\":\"{{ value_json.vol if value_json.vol >= 0 else none }}\","
+    snprintf(x, XSZ, "\"state_topic\":\"%s/state\",\"value_template\":\"{{ value_json.vol if value_json.vol >= 0 else none }}\","
         "\"command_topic\":\"%s/cmd\",\"command_template\":\"VOL SET {{ value | int }}\",\"min\":0,\"max\":100,\"step\":1,"
         "\"unit_of_measurement\":\"%%\",\"mode\":\"slider\",\"icon\":\"mdi:volume-high\"", s_base, s_base);
     disc("number", "volume", rs ? "Volume" : "Volume (estimate)", x);
-    snprintf(x, sizeof x, "\"command_topic\":\"%s/cmd\",\"payload_press\":\"VOL UP 5\",\"icon\":\"mdi:volume-plus\"", s_base);
+    snprintf(x, XSZ, "\"command_topic\":\"%s/cmd\",\"payload_press\":\"VOL UP 5\",\"icon\":\"mdi:volume-plus\"", s_base);
     disc("button", "volup", "Volume up", x);
-    snprintf(x, sizeof x, "\"command_topic\":\"%s/cmd\",\"payload_press\":\"VOL DOWN 5\",\"icon\":\"mdi:volume-minus\"", s_base);
+    snprintf(x, XSZ, "\"command_topic\":\"%s/cmd\",\"payload_press\":\"VOL DOWN 5\",\"icon\":\"mdi:volume-minus\"", s_base);
     disc("button", "voldown", "Volume down", x);
-    snprintf(x, sizeof x, "\"state_topic\":\"%s/state\",\"value_template\":\"{{ (value_json.tuner.f / 100) | round(2) if value_json.tuner and value_json.tuner.band == 'FM' else none }}\","
+    snprintf(x, XSZ, "\"state_topic\":\"%s/state\",\"value_template\":\"{{ (value_json.tuner.f / 100) | round(2) if value_json.tuner and value_json.tuner.band == 'FM' else none }}\","
         "\"unit_of_measurement\":\"MHz\",\"icon\":\"mdi:radio\"", s_base);
     disc("sensor", "fm", "FM frequency", x);
-    snprintf(x, sizeof x, "\"state_topic\":\"%s/state\",\"value_template\":\"{{ value_json.tuner.name if value_json.tuner else none }}\","
+    snprintf(x, XSZ, "\"state_topic\":\"%s/state\",\"value_template\":\"{{ value_json.tuner.name if value_json.tuner else none }}\","
         "\"icon\":\"mdi:radio-tower\"", s_base);
     disc("sensor", "station", "Station name", x);
-    snprintf(x, sizeof x, "\"state_topic\":\"%s/state\",\"value_template\":\"{{ value_json.tuner.level if value_json.tuner else none }}\","
+    snprintf(x, XSZ, "\"state_topic\":\"%s/state\",\"value_template\":\"{{ value_json.tuner.level if value_json.tuner else none }}\","
         "\"icon\":\"mdi:signal\"", s_base);
     disc("sensor", "signal", "Signal level", x);
 }
