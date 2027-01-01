@@ -228,3 +228,7 @@ RGB LED: a simple on/off might not light it). Can be changed at runtime with
   the S-Link line is low, so it blinks with incoming and outgoing traffic.
 - "HIGH" means the pin is released (open-drain): with the pin disconnected the multimeter reads almost
   3.3 V from the internal pull-up, but slightly less if the multimeter loads the line.
+
+## RS-232C instead of the S-Link jack
+
+Amplifiers with a 9-pin RS-232C port can be driven through it (`PROTO RS232`), with a MAX3232 level converter: see [`RS232.md`](RS232.md). Never wire a GPIO straight to that port.

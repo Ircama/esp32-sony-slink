@@ -16,6 +16,9 @@ void settings_load(void)
 {
     memset(&g_set, 0, sizeof g_set);
     g_set.eco = true;
+    g_set.rs_tx = CONFIG_SLINK_RS232_TX_GPIO; g_set.rs_rx = CONFIG_SLINK_RS232_RX_GPIO;
+    g_set.wake_gpio = -1;
+    g_set.rs_dbmin = -92; g_set.rs_dbmax = 0; g_set.rs_poll = 3;
     g_set.ota_pull = true;              /* downloads on request: allowed; pushes from outside: off until the user enables them */
 #if !SOC_WIFI_SUPPORTED
     g_set.ble = true;                   /* no WiFi on this chip: BLE is the only wireless interface, on by default */
@@ -35,6 +38,12 @@ void settings_load(void)
     if (nvs_get_u8(h, "app", &v) == ESP_OK) g_set.app = v;
     if (nvs_get_u8(h, "eco", &v) == ESP_OK) g_set.eco = v;
     if (nvs_get_u8(h, "slpm", &v) == ESP_OK && v <= 2) g_set.sleep_mode = v;
+    if (nvs_get_u8(h, "proto", &v) == ESP_OK && v <= PROTO_RS232) g_set.proto = v;
+    { int8_t i8; if (nvs_get_i8(h, "rstx", &i8) == ESP_OK) g_set.rs_tx = i8; if (nvs_get_i8(h, "rsrx", &i8) == ESP_OK) g_set.rs_rx = i8;
+      int8_t lo, hi; if (nvs_get_i8(h, "rsmin", &lo) == ESP_OK && nvs_get_i8(h, "rsmax", &hi) == ESP_OK && lo < hi) { g_set.rs_dbmin = lo; g_set.rs_dbmax = hi; } }
+    { int8_t w; if (nvs_get_i8(h, "wake", &w) == ESP_OK) g_set.wake_gpio = w; }
+    if (nvs_get_u8(h, "rsbc", &v) == ESP_OK) g_set.rs_bcast = v != 0;
+    if (nvs_get_u8(h, "rspoll", &v) == ESP_OK && v <= 60) g_set.rs_poll = v;
     get_str(h, "ssid", g_set.ssid, sizeof g_set.ssid, "");
     get_str(h, "pass", g_set.pass, sizeof g_set.pass, "");
     get_str(h, "host", g_set.host, sizeof g_set.host, "slink");
@@ -84,6 +93,14 @@ void settings_save(void)
     nvs_set_u8(h, "app", g_set.app);
     nvs_set_u8(h, "eco", g_set.eco);
     nvs_set_u8(h, "slpm", g_set.sleep_mode);
+    nvs_set_u8(h, "proto", g_set.proto);
+    nvs_set_i8(h, "rstx", g_set.rs_tx);
+    nvs_set_i8(h, "rsrx", g_set.rs_rx);
+    nvs_set_i8(h, "wake", g_set.wake_gpio);
+    nvs_set_i8(h, "rsmin", g_set.rs_dbmin);
+    nvs_set_i8(h, "rsmax", g_set.rs_dbmax);
+    nvs_set_u8(h, "rspoll", g_set.rs_poll);
+    nvs_set_u8(h, "rsbc", g_set.rs_bcast);
     nvs_set_str(h, "ssid", g_set.ssid);
     nvs_set_str(h, "pass", g_set.pass);
     nvs_set_str(h, "host", g_set.host);

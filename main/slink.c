@@ -13,6 +13,8 @@
 #include "esp_timer.h"
 #include "esp_rom_sys.h"
 #include "slink.h"
+#include "settings.h"
+#include "rs232.h"
 #include "esp_sleep.h"
 #include "soc/soc_caps.h"
 #if SOC_RTCIO_INPUT_OUTPUT_SUPPORTED
@@ -373,10 +375,9 @@ int slink_set_pad(int mode)
 }
 
 /* ---- sleep ---- */
-int slink_sleep_arm_deep(void)
+int slink_sleep_arm_deep(int g)
 {
-    const int g = s_gpio;
-    const bool pull = s_pad == SLINK_PAD_OD_PULLUP;    /* the same pull-up as when awake (the MOSFET source has no other one) */
+    const bool pull = g != s_gpio || s_pad == SLINK_PAD_OD_PULLUP;    /* a wake-up pin of its own: pulled up */    /* the same pull-up as when awake (the MOSFET source has no other one) */
 #if SOC_PM_SUPPORT_EXT0_WAKEUP                          /* ESP32-S3 */
     if (pull) rtc_gpio_pullup_en(g); else rtc_gpio_pullup_dis(g);
     rtc_gpio_pulldown_dis(g);
@@ -397,23 +398,22 @@ int slink_sleep_arm_deep(void)
 #endif
 }
 
-int slink_sleep_arm_light(void)
+int slink_sleep_arm_light(int g)
 {
-    const int g = s_gpio;
     gpio_intr_disable(g);                              /* the wake-up is on a level: the edge interrupt would fire for as long as the line is low */
     gpio_sleep_sel_dis(g);                             /* the pad stays as it is while asleep */
     if (gpio_wakeup_enable(g, GPIO_INTR_LOW_LEVEL) != ESP_OK || esp_sleep_enable_gpio_wakeup() != ESP_OK) {
-        slink_sleep_resume_light(false);
+        slink_sleep_resume_light(g, false);
         return -1;
     }
     return 0;
 }
 
-void slink_sleep_resume_light(bool woke)
+void slink_sleep_resume_light(int g, bool woke)
 {
-    const int g = s_gpio;
     esp_sleep_disable_wakeup_source(ESP_SLEEP_WAKEUP_GPIO);
     gpio_wakeup_disable(g);
+    if (g != s_gpio) { gpio_set_intr_type(g, GPIO_INTR_DISABLE); return; }    /* not the bus: no receiver to put back */
     gpio_set_intr_type(g, GPIO_INTR_ANYEDGE);
     xQueueReset(s_edge_q);
     /* The first low pulse after a silent line is a sync (2400 us), and its start happened while asleep: date it back far enough for the
@@ -423,7 +423,7 @@ void slink_sleep_resume_light(bool woke)
 }
 
 /* After a deep sleep the pin may still belong to the RTC controller or be held: give it back. */
-static void sleep_release(int g)
+void slink_sleep_release(int g)
 {
 #if SOC_RTCIO_INPUT_OUTPUT_SUPPORTED
     if (rtc_gpio_is_valid_gpio(g)) rtc_gpio_deinit(g);
@@ -438,7 +438,8 @@ int slink_init(void)
     s_tx_mutex = xSemaphoreCreateMutex();
 
     gpio_install_isr_service(0);
-    sleep_release(s_gpio);
+    slink_sleep_release(s_gpio);
+    if (g_set.wake_gpio >= 0 && g_set.wake_gpio != s_gpio) slink_sleep_release(g_set.wake_gpio);
     if (hw_start(s_gpio) != 0) return -1;
 
     xTaskCreate(decoder_task, "slink_rx", 3072, NULL, 10, NULL);
@@ -473,6 +474,7 @@ int slink_send(const uint8_t *data, size_t len, int repeat)
 {
     if (!data || len == 0 || len > SLINK_MAX_FRAME) return -1;
     if (s_manual) return -3;   /* BLINK/LEVEL test active */
+    if (rs232_active()) return -4;   /* the amplifier is on the other link: nothing goes to the bus */
     if (repeat < 1) repeat = 1;
 
     xSemaphoreTake(s_tx_mutex, portMAX_DELAY);

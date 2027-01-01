@@ -20,6 +20,7 @@
 #include "matter.h"
 #include "svcmem.h"
 #include "settings.h"
+#include "rs232.h"
 #include "state.h"
 #include "cli.h"
 #include "mem.h"
@@ -383,6 +384,7 @@ static size_t net_json(char *b, size_t sz)
     int rssi = s_have_ip && esp_wifi_sta_get_ap_info(&ap) == ESP_OK ? ap.rssi : 0;
     P("{\"t\":\"net\",\"ble\":%d,\"web\":%d,\"app\":%d,\"eco\":%d,\"sleep\":%d,\"bleConn\":%d,\"bleCustom\":%d,\"blePw\":%d,\"bleName\":", g_set.ble, g_set.web, g_set.app, g_set.eco, (int)g_set.sleep_mode, ble_nus_connected(), g_set.ble_name[0] != 0, g_set.ble_pass[0] != 0);
     J(ble_nus_name());
+    P(",\"proto\":%d,\"rsTx\":%d,\"rsRx\":%d,\"rsMin\":%d,\"rsMax\":%d,\"wake\":%d,\"rsBc\":%d", (int)rs232_active(), g_set.rs_tx, g_set.rs_rx, g_set.rs_dbmin, g_set.rs_dbmax, g_set.wake_gpio, (int)g_set.rs_bcast);
     { char bm[20], wm[20]; uint8_t m[6] = {0}; ble_nus_mac(bm, sizeof bm); esp_read_mac(m, ESP_MAC_WIFI_STA);
       snprintf(wm, sizeof wm, "%02X:%02X:%02X:%02X:%02X:%02X", m[0], m[1], m[2], m[3], m[4], m[5]); P(",\"bleMac\":\"%s\",\"wifiMac\":\"%s\"", bm, wm); }
     P(",\"wifi\":\"%s\",\"rssi\":%d,\"ip\":\"", wifi, rssi);

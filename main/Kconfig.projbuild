@@ -33,6 +33,25 @@ menu "S-Link interface"
           0xC0 = verified on a real STR-DA50ES (replies C8/C9/CB).
           0x70 is the code reported for STR-DA1000ES-class amps (not verified here).
 
+    config SLINK_RS232_TX_GPIO
+        int "RS-232C: UART TX GPIO (to the input of the level converter, e.g. MAX3232 T1IN)"
+        default 17 if IDF_TARGET_ESP32S3
+        default 6 if IDF_TARGET_ESP32C6
+        default 8 if IDF_TARGET_ESP32C5
+        default 11 if IDF_TARGET_ESP32H2
+        default 4
+        help
+          Used only with the RS-232C protocol (PROTO RS232); can be changed at run time with RS232 PINS.
+          NEVER wire a GPIO straight to an RS-232 port: its levels reach +/-12 V.
+
+    config SLINK_RS232_RX_GPIO
+        int "RS-232C: UART RX GPIO (from the output of the level converter, e.g. MAX3232 R1OUT)"
+        default 18 if IDF_TARGET_ESP32S3
+        default 7 if IDF_TARGET_ESP32C6
+        default 9 if IDF_TARGET_ESP32C5
+        default 12 if IDF_TARGET_ESP32H2
+        default 5
+
     config SLINK_LED_GPIO
         int "GPIO of a status LED mirroring S-Link traffic (-1 = none)"
         default 48 if IDF_TARGET_ESP32S3

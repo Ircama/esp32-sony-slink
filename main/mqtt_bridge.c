@@ -10,12 +10,15 @@
 #include "net.h"
 #include "cli.h"
 #include "settings.h"
+#include "rs232.h"
 #include "decode.h"
 #include "state.h"
 #include "mem.h"
+#include "sony232.h"
 
 static esp_mqtt_client_handle_t s_cl;
 static volatile bool s_conn;
+static volatile uint8_t s_proto;          /* the link the published choices (inputs, sound fields) belong to */
 #define LAST_SZ 1800
 static char s_id[8], s_base[24], *s_last;
 
@@ -45,6 +48,8 @@ static void disc(const char *comp, const char *obj, const char *name, const char
 static void publish_discovery(void)
 {
     char x[1200];
+    s_proto = g_set.proto;
+    const bool rs = s_proto == PROTO_RS232;
     snprintf(x, sizeof x, "\"state_topic\":\"%s/state\",\"value_template\":\"{{ 'ON' if value_json.power == 1 else 'OFF' }}\","
         "\"command_topic\":\"%s/cmd\",\"payload_on\":\"PWRON\",\"payload_off\":\"PWROFF\",\"icon\":\"mdi:power\"", s_base, s_base);
     disc("switch", "power", "Power", x);
@@ -53,13 +58,13 @@ static void publish_discovery(void)
     disc("switch", "mute", "Mute", x);
     snprintf(x, sizeof x, "\"state_topic\":\"%s/state\",\"value_template\":\"{{ value_json.inName }}\","
         "\"command_topic\":\"%s/cmd\",\"command_template\":\"INPUT {{ value }}\","
-        "\"options\":[\"TUNER\",\"PHONO\",\"CD\",\"MD\",\"DAT\",\"TAPE\",\"VIDEO1\",\"VIDEO2\",\"VIDEO3\",\"DVD\",\"SAT\",\"TV\"],"
-        "\"icon\":\"mdi:import\"", s_base, s_base);
+        "\"options\":[\"TUNER\",\"PHONO\",\"CD\",\"MD\",\"DAT\",\"TAPE\",\"VIDEO1\",\"VIDEO2\",\"VIDEO3\",\"DVD\",\"SAT\",\"TV\"%s],"
+        "\"icon\":\"mdi:import\"", s_base, s_base, rs ? ",\"VIDEO4\",\"VIDEO5\",\"LD\",\"VCD\",\"BD\",\"MULTI\"" : "");
     disc("select", "input", "Input", x);
     char opts[900];
     size_t k = 0;
-    for (unsigned i = 0; i < 30 && k < sizeof opts - 40; i++)
-        k += (size_t)snprintf(opts + k, sizeof opts - k, "%s\"%s\"", i ? "," : "", slink_sf_name(i));
+    for (unsigned i = 0; i < (rs ? 0x20u : 30u) && k < sizeof opts - 40; i++)
+        k += (size_t)snprintf(opts + k, sizeof opts - k, "%s\"%s\"", i ? "," : "", rs ? sony232_sf_name(i) : slink_sf_name(i));
     snprintf(x, sizeof x, "\"state_topic\":\"%s/state\",\"value_template\":\"{{ value_json.sfName }}\","
         "\"command_topic\":\"%s/cmd\",\"command_template\":\"SFNAME {{ value }}\",\"options\":[%s],\"icon\":\"mdi:surround-sound\"",
         s_base, s_base, opts);
@@ -67,7 +72,7 @@ static void publish_discovery(void)
     snprintf(x, sizeof x, "\"state_topic\":\"%s/state\",\"value_template\":\"{{ value_json.vol if value_json.vol >= 0 else none }}\","
         "\"command_topic\":\"%s/cmd\",\"command_template\":\"VOL SET {{ value | int }}\",\"min\":0,\"max\":100,\"step\":1,"
         "\"unit_of_measurement\":\"%%\",\"mode\":\"slider\",\"icon\":\"mdi:volume-high\"", s_base, s_base);
-    disc("number", "volume", "Volume (estimate)", x);
+    disc("number", "volume", rs ? "Volume" : "Volume (estimate)", x);
     snprintf(x, sizeof x, "\"command_topic\":\"%s/cmd\",\"payload_press\":\"VOL UP 5\",\"icon\":\"mdi:volume-plus\"", s_base);
     disc("button", "volup", "Volume up", x);
     snprintf(x, sizeof x, "\"command_topic\":\"%s/cmd\",\"payload_press\":\"VOL DOWN 5\",\"icon\":\"mdi:volume-minus\"", s_base);
@@ -93,8 +98,9 @@ static void on_data(const char *t, int tl, const char *d, int dl)
     memcpy(line, d, (size_t)dl);
     line[dl] = 0;
     if (!strncmp(line, "SFNAME ", 7)) {                    /* Home Assistant select: sound field by name */
-        for (unsigned i = 0; i < 30; i++)
-            if (!strcmp(slink_sf_name(i), line + 7)) {
+        const bool rs = rs232_active();
+        for (unsigned i = 0; i < (rs ? SONY232_SF_MAX + 1u : 30u); i++)
+            if (!strcmp(rs ? sony232_sf_name(i) : slink_sf_name(i), line + 7)) {
                 snprintf(line, sizeof line, i == 0 ? "SF OFF" : "SF %u", i);
                 break;
             }
@@ -125,6 +131,12 @@ static void on_event(void *arg, esp_event_base_t base, int32_t id, void *data)
 void mqtt_bridge_push(const char *json, size_t n)
 {
     if (!s_cl || !s_conn || !s_last || n >= LAST_SZ) return;
+    if (s_proto != g_set.proto) {                          /* other link, other choices: connect again, which publishes the discovery again */
+        s_proto = g_set.proto;
+        esp_mqtt_client_disconnect(s_cl);
+        esp_mqtt_client_reconnect(s_cl);
+        return;
+    }
     if (strlen(s_last) == n && !memcmp(s_last, json, n)) return;     /* unchanged */
     memcpy(s_last, json, n);
     s_last[n] = 0;

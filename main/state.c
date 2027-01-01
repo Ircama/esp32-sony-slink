@@ -3,6 +3,9 @@
 #include "state.h"
 #include "decode.h"
 #include "oplog.h"
+#include "settings.h"
+#include "rs232.h"
+#include "sony232.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 
@@ -22,7 +25,8 @@ static struct {
     int cc, itype, snd;                 /* amp flags (C8 70 byte 4: bit1 mute, bit3 tape loop, bit4 5.1 input, bit5 auto-function off),
                                            input type (C8 43), 2nd audio source (C8 71); -1 unknown */
     uint8_t info[3][8], infon[3];       /* model/info frames C8/C9/CB 61 (amp, tuner, surround): raw bytes after the code */
-} S = { .power = -1, .mute = -1, .audio = -1, .video = -1, .sf = -1, .cc = -1, .itype = -1, .snd = -1, .sfp = -1, .spk = -1, .idev = -1 };
+    int db;                             /* RS-232C only: volume in 1/256 dB, STATE_DB_UNKNOWN until read */
+} S = { .db = STATE_DB_UNKNOWN, .power = -1, .mute = -1, .audio = -1, .video = -1, .sf = -1, .cc = -1, .itype = -1, .snd = -1, .sfp = -1, .spk = -1, .idev = -1 };
 
 static SemaphoreHandle_t s_mtx;
 static void (*s_cb)(void);
@@ -66,8 +70,15 @@ void state_set_power(int on)
     if (ch && s_cb) s_cb();
 }
 
+int state_input_canon(int c)
+{
+    if (!rs232_active()) return c;
+    return c == 0x16 ? 0x17 : c == 0x17 ? 0x16 : c;
+}
+
 const char *state_input_name(int c)
 {
+    if (rs232_active()) return sony232_input_name(c);
     switch (c) {
     case 0x00: return "TUNER"; case 0x01: return "PHONO"; case 0x02: return "CD"; case 0x03: return "DAT";
     case 0x04: return "MD";    case 0x05: return "TAPE";  case 0x07: return "DIGITAL";
@@ -99,16 +110,39 @@ static void store_info(int k, const uint8_t *d, size_t n)
     S.infon[k] = (uint8_t)m;
 }
 
+/* what the functional log (oplog.c) watches, taken before a frame is applied ... */
+typedef struct { int pw, mu, au, vi, sf; unsigned tf; uint8_t tfl; char nm[9]; } snap_t;
+static void snap(snap_t *o)
+{
+    o->pw = S.power; o->mu = S.mute; o->au = S.audio; o->vi = S.video; o->sf = S.sf; o->tf = S.tun.f; o->tfl = S.tun.fl;
+    memcpy(o->nm, S.tun.name, sizeof o->nm);
+}
+
+/* ... and compared after it. Called with the mutex held, releases it. */
+static void commit(const snap_t *o, bool ch)
+{
+    snap_t n;
+    snap(&n);
+    const bool tv = S.tun.valid;
+    xSemaphoreGive(s_mtx);
+    if (n.pw != o->pw && (n.pw == 0 || n.pw == 1)) oplog_add(OPL_POWER, (uint8_t)n.pw, 0);
+    if (n.mu != o->mu && (n.mu == 0 || n.mu == 1)) oplog_add(OPL_MUTE, (uint8_t)n.mu, 0);
+    if ((n.au != o->au || n.vi != o->vi) && n.au >= 0) oplog_add(OPL_INPUT, (uint8_t)state_input_canon(n.au), n.vi < 0 ? 0xFF : (uint16_t)state_input_canon(n.vi));
+    if (n.sf != o->sf && n.sf >= 0) oplog_add(OPL_SF, (uint8_t)n.sf, 0);
+    if (tv && n.tf && (n.tf != o->tf || ((n.tfl ^ o->tfl) & 1))) oplog_add(OPL_TUNER, n.tfl & 1, (uint16_t)n.tf);
+    if (n.nm[0] && strcmp(o->nm, n.nm)) oplog_rds(n.nm);
+    if (ch && s_cb) s_cb();
+}
+
 void state_feed(const uint8_t *d, size_t n)
 {
     if (!s_mtx || n < 2) return;
     if (!(d[0] & 8) || ((d[0] >> 4) != 0xC && (d[0] >> 4) != 0x7)) return;     /* replies only */
     int who = d[0] & 7, c = d[1];
     bool ch = false;
+    snap_t old;
     xSemaphoreTake(s_mtx, portMAX_DELAY);
-    const int o_pw = S.power, o_mu = S.mute, o_au = S.audio, o_vi = S.video, o_sf = S.sf;       /* what changed is recorded in the functional log (oplog.c) */
-    const unsigned o_tf = S.tun.f; const uint8_t o_tfl = S.tun.fl;
-    char o_nm[sizeof S.tun.name]; memcpy(o_nm, S.tun.name, sizeof o_nm);
+    snap(&old);
     if (who == 0) {                                                            /* amplifier */
         switch (c) {
         case 0x2E: ch = S.power != 1; S.power = 1; break;
@@ -179,17 +213,102 @@ void state_feed(const uint8_t *d, size_t n)
             S.par[8].valid = true; S.par[8].v = (int8_t)d[2]; ch = true;
         }
     }
-    const int n_pw = S.power, n_mu = S.mute, n_au = S.audio, n_vi = S.video, n_sf = S.sf;
-    const unsigned n_tf = S.tun.f; const uint8_t n_tfl = S.tun.fl; const bool n_tv = S.tun.valid;
-    char n_nm[sizeof S.tun.name]; memcpy(n_nm, S.tun.name, sizeof n_nm);
+    commit(&old, ch);
+}
+
+/* Replies of the amplifier on RS-232C (rs232.c). The tuner flags are kept with the bit layout of the S-Link ones:
+ * 0x01 AM, 0x08 tuned, 0x10 searching down, 0x20 searching up (RS-232C has the same two "tuning" bits). */
+static uint8_t tun_flags(uint8_t st) { return (uint8_t)(((st & 7) == 1) | (st & 0x40 ? 0x08 : 0) | (st & 0x30)); }
+
+void state_rs232_feed(const uint8_t *b, size_t n)
+{
+    if (!s_mtx || n < 3) return;
+    const uint8_t pdc = b[0], c = b[1], *a = b + 2;
+    const size_t na = n - 2;
+    bool ch = false;
+    snap_t old;
+    xSemaphoreTake(s_mtx, portMAX_DELAY);
+    snap(&old);
+    if (pdc == 0xA8 && c == 0x82 && na >= 4) {                  /* zone, audio, video, flags, 12 V triggers */
+        int au = a[1], vi = a[2] >= 0xFE ? -1 : a[2], pw = a[3] & 1, mu = (a[3] >> 1) & 1;
+        ch = S.power != pw || S.mute != mu || S.audio != au || S.video != vi;
+        S.power = pw; S.mute = mu; S.audio = au; S.video = vi;
+    } else if (pdc == 0xA8 && c == 0x92 && na >= 4) {           /* zone, attribute, level */
+        int db = sony232_db256(a[2], a[3]);
+        ch = S.db != db; S.db = db;
+    } else if (pdc == 0xA8 && c == 0xA0) {                      /* model name */
+        char nm[sizeof S.amp_name];
+        ascii_trim(a, na, nm, sizeof nm);
+        if (nm[0] && strcmp(nm, S.amp_name)) { strcpy(S.amp_name, nm); ch = true; }
+    } else if (pdc == 0xAB && c == 0x82) {
+        ch = S.sf != a[0]; S.sf = a[0];
+    } else if (pdc == 0xA9 && (c == 0x82 || c == 0xA3) && na >= 5) {   /* preset data, preset number, status/band, frequency */
+        const int bank = a[0] & 0x80 ? 0 : a[0] & 15;
+        const uint16_t f = (uint16_t)(a[3] << 8 | a[4]);
+        const uint8_t fl = tun_flags(a[2]);
+        if (c == 0x82) {
+            if (f != S.tun.f || ((fl ^ S.tun.fl) & 1)) { S.tun.name[0] = 0; ch = true; }
+            ch = ch || !S.tun.valid || S.tun.fl != fl || S.tun.bank != bank || S.tun.preset != a[1];
+            S.tun.valid = true; S.tun.f = f; S.tun.fl = fl; S.tun.bank = (uint8_t)bank; S.tun.preset = a[1];
+        } else if (bank >= 1 && bank <= 3 && a[1] >= 1 && a[1] <= 10) {
+            preset_t *p = &S.pre[bank - 1][a[1] - 1];
+            p->f = f; p->fl = fl & 1; p->have_f = true; ch = true;
+        }
+    } else if (pdc == 0xA9 && c == 0xA4 && na >= 3) {           /* preset data, preset number, name (ISO 8859, NUL ended) */
+        const int bank = a[0] & 0x80 ? 0 : a[0] & 15;
+        if (bank >= 1 && bank <= 3 && a[1] >= 1 && a[1] <= 10) {
+            preset_t *p = &S.pre[bank - 1][a[1] - 1];
+            ascii_trim(a + 2, na - 2, p->name, sizeof p->name); p->have_n = true; ch = true;
+        }
+    }
+    commit(&old, ch);                                           /* releases the mutex */
+}
+
+void state_set_mute(int on)
+{
+    if (!s_mtx) return;
+    snap_t old;
+    xSemaphoreTake(s_mtx, portMAX_DELAY);
+    snap(&old);
+    bool ch = S.mute != on;
+    S.mute = on;
+    commit(&old, ch);
+}
+
+void state_set_db256(int db)
+{
+    if (!s_mtx) return;
+    snap_t old;
+    xSemaphoreTake(s_mtx, portMAX_DELAY);
+    snap(&old);
+    bool ch = S.db != db;
+    S.db = db;
+    commit(&old, ch);
+}
+
+int state_db256(void) { int v = STATE_DB_UNKNOWN; if (s_mtx) { xSemaphoreTake(s_mtx, portMAX_DELAY); v = S.db; xSemaphoreGive(s_mtx); } return v; }
+int state_sf(void)    { int v = -1; if (s_mtx) { xSemaphoreTake(s_mtx, portMAX_DELAY); v = S.sf; xSemaphoreGive(s_mtx); } return v; }
+
+bool state_preset(int bank, int nn, unsigned *f, bool *am, char *name, size_t sz)
+{
+    if (!s_mtx || bank < 1 || bank > 3 || nn < 1 || nn > 10) return false;
+    xSemaphoreTake(s_mtx, portMAX_DELAY);
+    const preset_t *p = &S.pre[bank - 1][nn - 1];
+    bool ok = p->have_f;
+    if (ok) { *f = p->f; *am = p->fl & 1; snprintf(name, sz, "%s", p->have_n ? p->name : ""); }
     xSemaphoreGive(s_mtx);
-    if (n_pw != o_pw && (n_pw == 0 || n_pw == 1)) oplog_add(OPL_POWER, (uint8_t)n_pw, 0);
-    if (n_mu != o_mu && (n_mu == 0 || n_mu == 1)) oplog_add(OPL_MUTE, (uint8_t)n_mu, 0);
-    if ((n_au != o_au || n_vi != o_vi) && n_au >= 0) oplog_add(OPL_INPUT, (uint8_t)n_au, n_vi < 0 ? 0xFF : (uint16_t)n_vi);
-    if (n_sf != o_sf && n_sf >= 0) oplog_add(OPL_SF, (uint8_t)n_sf, 0);
-    if (n_tv && n_tf && (n_tf != o_tf || ((n_tfl ^ o_tfl) & 1))) oplog_add(OPL_TUNER, n_tfl & 1, (uint16_t)n_tf);
-    if (n_nm[0] && strcmp(o_nm, n_nm)) oplog_rds(n_nm);
-    if (ch && s_cb) s_cb();
+    return ok;
+}
+
+void state_reset(void)
+{
+    if (!s_mtx) return;
+    xSemaphoreTake(s_mtx, portMAX_DELAY);
+    memset(&S, 0, sizeof S);
+    S.power = S.mute = S.audio = S.video = S.sf = S.cc = S.itype = S.snd = S.sfp = S.spk = S.idev = -1;
+    S.db = STATE_DB_UNKNOWN;
+    xSemaphoreGive(s_mtx);
+    if (s_cb) s_cb();
 }
 
 #define P(...) do { if (n < sz) n += (size_t)snprintf(b + n, sz - n, __VA_ARGS__); } while (0)
@@ -200,7 +319,9 @@ size_t state_json(char *b, size_t sz, int vol_pct, int vol_x10)
     xSemaphoreTake(s_mtx, portMAX_DELAY);
     size_t n = 0;
     const char *an = state_input_name(S.audio);
-    P("{\"t\":\"state\",\"power\":%d,\"mute\":%d,\"in\":%d,\"inName\":\"%s\",\"video\":%d,\"vol\":%d,\"vol10\":%d,\"name\":\"%s\",",
+    P("{\"t\":\"state\",\"proto\":%d,", (int)rs232_active());
+    if (S.db != STATE_DB_UNKNOWN) P("\"db\":%.1f,", S.db / 256.0);
+    P("\"power\":%d,\"mute\":%d,\"in\":%d,\"inName\":\"%s\",\"video\":%d,\"vol\":%d,\"vol10\":%d,\"name\":\"%s\",",
       S.power, S.mute, S.audio, an ? an : "", S.video, vol_pct, vol_x10, S.amp_name);
     P("\"cc\":%d,\"itype\":%d,\"snd\":%d,\"idev\":%d,\"sfp\":%d,\"spk\":%d,\"info\":{", S.cc, S.itype, S.snd, S.idev, S.sfp, S.spk);
     static const char *ik[3] = {"amp", "tun", "sur"};
@@ -214,7 +335,7 @@ size_t state_json(char *b, size_t sz, int vol_pct, int vol_x10)
     bool first = true;
     for (int i = 0; i < 0x20; i++)
         if (S.labels[i][0]) { P("%s\"%d\":\"%s\"", first ? "" : ",", i, S.labels[i]); first = false; }
-    P("},\"sf\":%d,\"sfName\":\"%s\",", S.sf, S.sf >= 0 ? slink_sf_name((unsigned)S.sf) : "");
+    P("},\"sf\":%d,\"sfName\":\"%s\",", S.sf, S.sf < 0 ? "" : rs232_active() ? sony232_sf_name((unsigned)S.sf) : slink_sf_name((unsigned)S.sf));
     P("\"par\":{");
     first = true;
     for (int i = 0; i < 9; i++)

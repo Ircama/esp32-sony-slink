@@ -172,7 +172,7 @@ static void tick_task(void *arg)
         if (!dt) continue;
         last += (int64_t)dt * 1000000;
         if (state_power() == 1) {
-            int au = state_audio(), vi = state_video(), mu = state_mute();
+            int au = state_input_canon(state_audio()), vi = state_input_canon(state_video()), mu = state_mute();
             xSemaphoreTake(s_mtx, portMAX_DELAY);
             if (!s_cnt.since) { int64_t e = cli_now(); if (e > 0) s_cnt.since = (uint32_t)e; }
             s_cnt.sec[15] += dt;

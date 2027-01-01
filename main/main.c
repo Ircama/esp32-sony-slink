@@ -5,6 +5,7 @@
 #include "net.h"
 #include "matter.h"
 #include "settings.h"
+#include "rs232.h"
 #include "soc/soc_caps.h"
 #if SOC_WIFI_SUPPORTED
 #include "ota.h"
@@ -14,6 +15,7 @@ void app_main(void)
 {
     cli_start();            /* USB console first: banner shows even if S-Link init fails */
     int rc = slink_init();
+    rs232_start();          /* the other link to the amplifier, when PROTO RS232 is saved */
     if (rc != 0) {
         cli_report_error("ERR slink_init failed");
         return;

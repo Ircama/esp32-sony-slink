@@ -35,6 +35,8 @@
 #include "matter.h"
 #include "power.h"
 #include "net.h"
+#include "rs232.h"
+#include "driver/gpio.h"
 #if SOC_WIFI_SUPPORTED
 #include "tls.h"
 #endif
@@ -154,7 +156,7 @@ static void rx_task(void *arg)
         if (f.partial_bits) n += snprintf(line + n, sizeof line - n, " +%dbit", f.partial_bits);
         if (f.error) n += snprintf(line + n, sizeof line - n, " !timing");
         if (!f.partial_bits && !f.error) {
-            state_feed(f.data, f.len);
+            if (!rs232_active()) state_feed(f.data, f.len);   /* with RS-232C the state comes from that link only */
             if (f.len >= 5 && (f.data[0] & 0xF7) == 0xC1 && f.data[1] == 0x48 && f.data[3] == 0xFF) {  /* station name */
                 int k = 0;
                 for (int i = 4; i < f.len && i < 12 && f.data[i] && k < 8; i++)
@@ -212,10 +214,19 @@ static bool do_send(const uint8_t *d, size_t n)
             if (slink_decode(d, n, dec, sizeof dec) > 0) k += snprintf(line + k, sizeof line - k, "   ; %s", dec);
         }
         out("%s\r\nOK\r\n", line);
-    } else if (rc == -3) out("ERR line test active (BLINK OFF / LEVEL OFF first)\r\n");
+    } else if (rc == -4) out("ERR not available with RS-232C (PROTO SLINK uses the S-Link bus)\r\n");
+    else if (rc == -3) out("ERR line test active (BLINK OFF / LEVEL OFF first)\r\n");
     else if (rc == -2) out("ERR busy (line never idle)\r\n");
     else out("ERR bad frame\r\n");
     return rc == 0;
+}
+
+/* direct tune on the selected link: FM in 10 kHz units, AM in kHz */
+static void tune_send(bool am, unsigned f)
+{
+    if (rs232_active()) { rs232_tune(am, f); return; }
+    uint8_t b[5] = {TUNER_DEV, 0x50, am ? 1 : 0, (uint8_t)(f >> 8), (uint8_t)f};
+    do_send(b, 5);
 }
 
 static bool send2(uint8_t dev, uint8_t c) { uint8_t b[2] = {dev, c}; return do_send(b, 2); }
@@ -359,6 +370,46 @@ static int st_find(const char *q, int *first)
     return matches;
 }
 
+/* FMSCAN with RS-232C: AUTO TUNING+ until the tuner is back on a frequency already seen. The protocol has no query for the
+ * RDS name: the names come from the tuner's own presets, else from the previous table. */
+static void fmscan_rs232(void)
+{
+    unsigned orig, f; bool am, tuned;
+    if (state_audio() != 0x00 || !rs232_tuner_now(&orig, &am, &tuned) || am) { out("ERR tuner not answering or on AM (select input TUNER, band FM)" CRLF); return; }
+    static station_t old[ST_MAX];                    /* one command worker: no reentrancy */
+    const int old_n = s_st_n;
+    memcpy(old, s_st, sizeof old);
+    s_st_n = 0;
+    unsigned seen[64]; int ns = 0;
+    const int64_t end = esp_timer_get_time() + 900LL * 1000000;
+    out("FMSCAN start (up to 15 min; will restore %u.%02u MHz)" CRLF, orig / 100, orig % 100);
+    while (ns < 64 && esp_timer_get_time() < end) {
+        if (!rs232_scan_next(&f, &tuned)) { out("NOTE the tuner stopped answering: scan interrupted" CRLF); break; }
+        bool again = false;
+        for (int i = 0; i < ns; i++) again = again || seen[i] == f;
+        if (again) break;                            /* the whole band has been walked */
+        seen[ns++] = f;
+        if (!tuned) continue;
+        st_add(f, "");
+        out("STATION %u.%02u MHz level -1 locked" CRLF, f / 100, f % 100);
+    }
+    for (int i = 0; i < s_st_n; i++)                 /* names known before */
+        for (int j = 0; j < old_n; j++)
+            if (old[j].f == s_st[i].f) { memcpy(s_st[i].name, old[j].name, sizeof s_st[i].name); break; }
+    for (int bank = 1, ok = 1; ok && bank <= 3; bank++)    /* names of the tuner's presets */
+        for (int nn = 1; ok && nn <= 10; nn++) {
+            bool have, pam; char name[12];
+            ok = rs232_preset_read(bank, nn, &have, &f, &pam, name, sizeof name);
+            if (!ok || !have || pam || !name[0]) continue;
+            for (int i = 0; i < s_st_n; i++)
+                if (s_st[i].f == f) { strncpy(s_st[i].name, name, 8); s_st[i].name[8] = 0; }
+        }
+    st_save();
+    const bool back = rs232_tune(false, orig);
+    out("OK FMSCAN done, %d stops, %d stored (STATIONS / TUNE <name>); %s %u.%02u MHz" CRLF, ns, s_st_n,
+        back ? "tuner restored to" : "the tuner was on", orig / 100, orig % 100);
+}
+
 /* ask the amp for the label of every input code; answers print decoded as RX lines */
 static void cmd_inputs(void)
 {
@@ -403,6 +454,8 @@ static void cmd_presets(int only_bank)
 static void help(void)
 {
     out("S-Link bridge. Commands (case-insensitive):" CRLF
+        "  PROTO SLINK|RS232  link to the amplifier: S-Link (default) or RS-232C (saved);  RS232 [PINS <tx> <rx>|RANGE <min dB> <max dB>|POLL <s>|TEST]" CRLF
+        "  with RS-232C: VOL DB <dB>, SF +|-|AFD|2CH|DIRECT, ZONE MAIN|2|3, TRIGGER <1-8> ON|OFF, hex = the bytes after the length (A0 82 00); no EQ / levels / RDS" CRLF
         "  <hex bytes>        raw frame, e.g. 'C0 2E' (max %d bytes)" CRLF
         "  DEV <hex>          default device for mnemonics (now %02X; C0 verified on STR-DA50ES)" CRLF
         "  REPEAT <n>         send each frame n times (now %d)   GAP <ms> min time between frames (now %d)" CRLF
@@ -432,6 +485,7 @@ static void help(void)
     out("  BLE ON|OFF   WEB ON|OFF   APP ON|OFF   enable/disable BLE UART, web portal, WiFi app interface (saved)" CRLF
         "  REBOOT | RESTART   restart the device (a motorised volume knob loses its position estimate)" CRLF
         "  SLEEP [OFF|DEEP|LIGHT]  SLEEP NOW   switching off: choose the mode (default OFF = disabled, saved), then NOW sleeps until the S-Link line goes low" CRLF
+        "  SLEEP WAKE <gpio>|OFF    with RS-232C: the pin that ends the sleep when pulled low (12 V trigger via optocoupler, button)" CRLF
         "  TIME | TIME SET <epoch seconds> [offset min]   device clock (no battery: NTP over WiFi, or set it from the phone)" CRLF
         "  OPLOG | OPLOG LIST [n] | OPLOG SET <depth> <mask> | OPLOG CLEAR | OPLOG RESET   functional log of the operations (power, input, mute, volume, sound field, radio, system) kept in the PSRAM, and the time counters; SET: events kept (0 = off) and categories (bits: 1 power, 2 input, 4 mute, 8 volume, 16 sound field, 32 radio, 64 system, 128 RDS station names)" CRLF
         "  TASKS [seconds]    every task with what it does, the CPU it uses (since the start, or in the next <seconds>) and its stack margin (to find a task that loops and to size the stacks)" CRLF
@@ -564,6 +618,9 @@ static void handle_cmd(char *line)
     for (char *s = strtok(tmp, " \t"); s && nt < 8; s = strtok(NULL, " \t")) tok[nt++] = s;
     const char *c0 = tok[0];
 
+    /* PROTO / RS232, and with the RS-232C link selected every command about the amplifier */
+    if (rs232_command(line, tok, nt)) return;
+
     if (!strcmp(c0, "HELP") || !strcmp(c0, "?")) help();
     else if (!strcmp(c0, "DEV")) {
         if (nt > 1) s_dev = (uint8_t)strtoul(tok[1], NULL, 16);
@@ -620,6 +677,7 @@ static void handle_cmd(char *line)
         for (int i = 0; i < 3; i++) { slink_send(q[i], 2, 1); vTaskDelay(pdMS_TO_TICKS(450)); }
         out("OK status requested" CRLF);
     }
+    else if (!strcmp(c0, "FMSCAN") && rs232_active()) fmscan_rs232();
     else if (!strcmp(c0, "FMSCAN")) {
         /* needs the amp on the TUNER input; walks the FM band with the tuner's own search, then re-tunes
          * every stop directly to read its signal level, and finally restores the original frequency */
@@ -1062,18 +1120,16 @@ static void handle_cmd(char *line)
             }
         }
         if (fr < 8750 || fr > 10800) { out("ERR frequency out of the FM band" CRLF); return; }
-        uint8_t b[5] = {TUNER_DEV, 0x50, 0, (uint8_t)(fr >> 8), (uint8_t)fr};
-        do_send(b, 5);
+        tune_send(false, fr);
     }
     else if (!strcmp(c0, "TUNE") && nt > 2) {
-        uint8_t b[5] = {TUNER_DEV, 0x50, 0, 0, 0};
         unsigned v;
-        if (!strcmp(tok[1], "FM")) { v = (unsigned)(atof(tok[2]) * 100.0 + 0.5); b[2] = 0; }
-        else if (!strcmp(tok[1], "AM")) { v = (unsigned)atoi(tok[2]); b[2] = 1; }
+        bool am = false;
+        if (!strcmp(tok[1], "FM")) v = (unsigned)(atof(tok[2]) * 100.0 + 0.5);
+        else if (!strcmp(tok[1], "AM")) { v = (unsigned)atoi(tok[2]); am = true; }
         else { out("ERR TUNE FM|AM\r\n"); return; }
-        if (b[2]) s_last_am = v; else s_last_fm = v;
-        b[3] = (uint8_t)(v >> 8); b[4] = (uint8_t)v;
-        do_send(b, 5);
+        if (am) s_last_am = v; else s_last_fm = v;
+        tune_send(am, v);
     }
     else if (!strcmp(c0, "FAV")) {
         /* FAV | FAV ADD [FM <MHz> | AM <kHz>] | FAV DEL <n> | FAV <n> (tune to preset n) */
@@ -1128,8 +1184,7 @@ static void handle_cmd(char *line)
             if (n < 1 || n > s_fav_n) { out("ERR no preset %d" CRLF, n); return; }
             fav_t *v = &s_fav[n - 1];
             if (v->am) s_last_am = v->f; else s_last_fm = v->f;
-            uint8_t b[5] = {TUNER_DEV, 0x50, v->am, (uint8_t)(v->f >> 8), (uint8_t)v->f};
-            do_send(b, 5);
+            tune_send(v->am, v->f);
         } else out("ERR usage: FAV | FAV ADD [FM <MHz>|AM <kHz>] | FAV DEL <n> | FAV <n>" CRLF);
     }
     else if (!strcmp(c0, "OTA")) {
@@ -1217,13 +1272,24 @@ static void handle_net(char *raw, char **tok, int nt)
         if (!strcmp(a, "NOW")) {
             const char *why = power_sleep();
             if (why) { out("ERR sleep: %s" CRLF, why); return; }
-            out("OK going to %s sleep: the board wakes when the S-Link line is pulled low" CRLF, power_sleep_name(g_set.sleep_mode));
+            out("OK going to %s sleep: the board wakes when GPIO %d is pulled low" CRLF, power_sleep_name(g_set.sleep_mode), power_wake_gpio());
+        } else if (!strcmp(a, "WAKE")) {
+            if (nt > 2) {
+                char *e; long g = strtol(tok[2], &e, 10);
+                if (!strcmp(tok[2], "OFF")) g = -1;
+                else if (e == tok[2] || *e || g < 0 || !GPIO_IS_VALID_GPIO(g) || g == g_set.rs_tx || g == g_set.rs_rx) { out("ERR usage: SLEEP WAKE <gpio>|OFF (not one of the RS-232C pins)" CRLF); return; }
+                g_set.wake_gpio = (int8_t)g;
+                settings_save();
+                net_notify_state();
+            }
+            if (g_set.wake_gpio < 0) out("OK SLEEP WAKE OFF (with S-Link the bus pin wakes the board)" CRLF);
+            else out("OK SLEEP WAKE %d: with RS-232C the board wakes when it is pulled low" CRLF, g_set.wake_gpio);
         } else if (!strcmp(a, "OFF") || !strcmp(a, "DEEP") || !strcmp(a, "LIGHT")) {
             g_set.sleep_mode = a[0] == 'D' ? SLEEP_DEEP : a[0] == 'L' ? SLEEP_LIGHT : SLEEP_DISABLED;
             settings_save();
             net_notify_state();
             out("OK SLEEP %s (saved, persistent)" CRLF, a);
-        } else if (nt > 1) out("ERR usage: SLEEP [OFF|DEEP|LIGHT|NOW]" CRLF);
+        } else if (nt > 1) out("ERR usage: SLEEP [OFF|DEEP|LIGHT|NOW|WAKE <gpio>]" CRLF);
         else out("SLEEP %s - switching the board off until the S-Link line is pulled low. Usage: SLEEP OFF|DEEP|LIGHT|NOW" CRLF, power_sleep_name(g_set.sleep_mode));
     }
 #if SOC_WIFI_SUPPORTED
@@ -1346,6 +1412,14 @@ static void handle_net(char *raw, char **tok, int nt)
             else if (!strcmp(k, "app")) g_set.app = n != 0;
             else if (!strcmp(k, "eco")) g_set.eco = n != 0;
             else if (!strcmp(k, "sleep") && n >= 0 && n <= 2) g_set.sleep_mode = (uint8_t)n;
+            else if (!strcmp(k, "proto") && n >= 0 && n <= 1) g_set.proto = (uint8_t)n;
+            else if (!strcmp(k, "rs_tx") && n >= 0 && n <= 60) g_set.rs_tx = (int8_t)n;
+            else if (!strcmp(k, "rs_bc") && n >= 0 && n <= 1) g_set.rs_bcast = n != 0;
+            else if (!strcmp(k, "wake") && n >= -1 && n <= 60) g_set.wake_gpio = (int8_t)n;
+            else if (!strcmp(k, "rs_rx") && n >= 0 && n <= 60) g_set.rs_rx = (int8_t)n;
+            else if (!strcmp(k, "rs_min") && n >= -127 && n < g_set.rs_dbmax) g_set.rs_dbmin = (int8_t)n;
+            else if (!strcmp(k, "rs_max") && n <= 24 && n > g_set.rs_dbmin) g_set.rs_dbmax = (int8_t)n;
+            else if (!strcmp(k, "rs_poll") && n >= 0 && n <= 60) g_set.rs_poll = (uint8_t)n;
             else if (!strcmp(k, "pad") && n >= 0 && n <= 2) g_set.pad = (unsigned char)n;
             else if (!strcmp(k, "txp") && (n == 0 || (n >= 2 && n <= 20))) g_set.txp = (unsigned char)n;
             else if (!strcmp(k, "wps") && n >= 0 && n <= 3) g_set.wps = (unsigned char)n;
@@ -1383,12 +1457,16 @@ static void handle_net(char *raw, char **tok, int nt)
             out("OK cfg %s" CRLF, k);
         } else if (na >= 2 && !strcasecmp(av[1], "APPLY")) {
             slink_set_pad(g_set.pad);
+            rs232_apply();
             net_apply();
             out("OK cfg applied" CRLF);
         } else {
             bool pw = na >= 2 && !strcasecmp(av[1], "PASS");
             out("CFG ble %d" CRLF "CFG web %d" CRLF "CFG app %d" CRLF "CFG eco %d" CRLF "CFG pad %d" CRLF, g_set.ble, g_set.web, g_set.app, g_set.eco, (int)g_set.pad);
             out("CFG sleep %d" CRLF, (int)g_set.sleep_mode);
+            out("CFG proto %d" CRLF "CFG rs_tx %d" CRLF "CFG rs_rx %d" CRLF "CFG rs_min %d" CRLF "CFG rs_max %d" CRLF "CFG rs_poll %d" CRLF,
+                (int)g_set.proto, g_set.rs_tx, g_set.rs_rx, g_set.rs_dbmin, g_set.rs_dbmax, (int)g_set.rs_poll);
+            out("CFG wake %d" CRLF "CFG rs_bc %d" CRLF, g_set.wake_gpio, (int)g_set.rs_bcast);
             out("CFG txp %d" CRLF "CFG wps %d" CRLF "CFG lis %d" CRLF, (int)g_set.txp, (int)g_set.wps, (int)g_set.lis);
             out("CFG vol_up %d" CRLF "CFG vol_down %d" CRLF "CFG vol_margin %d" CRLF, (int)g_set.vol_up, (int)g_set.vol_down, (int)g_set.vol_margin);
             out("CFG host \"%s\"" CRLF "CFG ssid \"%s\"" CRLF "CFG mqtt_uri \"%s\"" CRLF "CFG mqtt_user \"%s\"" CRLF, g_set.host, g_set.ssid, g_set.mqtt_uri, g_set.mqtt_user);
@@ -1541,6 +1619,7 @@ static const char *task_role(const char *n)
 {
     static const struct { const char *p, *r; } t[] = {
         { "slink_flash", "runs what needs the flash for a task whose stack is in the PSRAM (short lived)" },
+        { "slink_232", "RS-232C: asks the amplifier for its status" },
         { "slink_rx", "S-Link bus: turns the received pulses into frames" },
         { "slink_sleep", "puts the board to sleep (SLEEP NOW)" },
         { "slink_blink", "BLINK test signal on the bus line (made at the first BLINK command)" },
@@ -1590,9 +1669,13 @@ static void worker_task(void *arg)
         if (xQueueReceive(s_cmdq, line, portMAX_DELAY) == pdTRUE) { s_cur_src = (unsigned char)line[0]; note_origin(s_cur_src, line + 1); handle(line + 1); s_cur_src = CLI_SRC_INT; }
 }
 
-int cli_vol_x10(void) { return s_vol_pos < 0 ? -1 : (s_vol_pos * 1000 + VOL_UP_TRAVEL / 2) / VOL_UP_TRAVEL; }
+int cli_vol_x10(void)
+{
+    if (rs232_active()) return rs232_vol_x10();      /* read back from the amplifier, not an estimate */
+    return s_vol_pos < 0 ? -1 : (s_vol_pos * 1000 + VOL_UP_TRAVEL / 2) / VOL_UP_TRAVEL;
+}
 
-int cli_vol_pct(void) { return s_vol_pos < 0 ? -1 : (s_vol_pos * 100 + VOL_UP_TRAVEL / 2) / VOL_UP_TRAVEL; }
+int cli_vol_pct(void) { const int x = cli_vol_x10(); return x < 0 ? -1 : (x + 5) / 10; }
 
 size_t cli_stations_json(char *b, size_t sz)
 {

@@ -178,6 +178,9 @@ section.tab.active{display:block}
 nav.tabs button.dim{opacity:.4}
 nav.tabs button.dim[aria-selected="true"]{opacity:.65}
 body.off .needs-on{opacity:.45;filter:saturate(.4)}
+/* the link to the amplifier: what only S-Link has is hidden with RS-232C, and the other way round */
+body.rs .sl-only{display:none!important}
+body:not(.rs) .rs-only{display:none!important}
 
 /* buttons */
 .btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;height:42px;padding:0 16px;border-radius:var(--r-sm);
@@ -693,11 +696,11 @@ body.hxon .hx{display:block}
         </div>
 
         <div class="card needs-on">
-          <h2>Ingresso 5.1 e registrazione</h2>
-          <div class="set"><div class="t"><b>Ingresso 5.1</b><span>Usa gli ingressi 5.1 dell'amplificatore (con il 5.1 il campo sonoro non è utilizzabile)</span></div><button class="sw" role="switch" aria-checked="false" id="sw51" aria-label="Ingresso 5.1"></button></div>
-          <div class="set"><div class="t"><b>Sorgente di registrazione</b><span>Il segnale inviato alle uscite di registrazione (2° audio)</span></div>
+          <h2><span class="sl-only">Ingresso 5.1 e registrazione</span><span class="rs-only">Apparecchi</span></h2>
+          <div class="set sl-only"><div class="t"><b>Ingresso 5.1</b><span>Usa gli ingressi 5.1 dell'amplificatore (con il 5.1 il campo sonoro non è utilizzabile)</span></div><button class="sw" role="switch" aria-checked="false" id="sw51" aria-label="Ingresso 5.1"></button></div>
+          <div class="set sl-only"><div class="t"><b>Sorgente di registrazione</b><span>Il segnale inviato alle uscite di registrazione (2° audio)</span></div>
             <select class="cp" id="recSrc" aria-label="Sorgente di registrazione"><option value="">—</option><option value="0">Tuner</option><option value="2">CD</option><option value="3">DAT</option><option value="4">MD</option><option value="5">Tape</option><option value="15">Source</option></select></div>
-          <div class="set"><div class="t"><b>Spegni tutti gli apparecchi</b><span>Come il tasto SYSTEM/STANDBY «ALL OFF» del telecomando: lettori, registratore, sintonizzatore e amplificatore</span></div><button class="btn sm" id="allOff">Spegni tutto</button></div>
+          <div class="set"><div class="t"><b>Spegni tutti gli apparecchi</b><span class="sl-only">Come il tasto SYSTEM/STANDBY «ALL OFF» del telecomando: lettori, registratore, sintonizzatore e amplificatore</span><span class="rs-only">Spegne le tre zone dell'amplificatore</span></div><button class="btn sm" id="allOff">Spegni tutto</button></div>
         </div>
       </div>
     </section>
@@ -715,7 +718,7 @@ body.hxon .hx{display:block}
           <div class="row sb" style="align-items:flex-start">
             <div>
               <div class="freq"><span class="n" id="rF">--.--</span><span class="u" id="rU">MHz</span></div>
-              <div class="rdsrow"><div class="rds" id="rN">&nbsp;</div><button class="btn sm" id="rdsRef" type="button" title="Rileggi il nome RDS dalla stazione" aria-label="Rileggi il nome RDS">&#x21BB; RDS</button></div>
+              <div class="rdsrow"><div class="rds" id="rN">&nbsp;</div><button class="btn sm sl-only" id="rdsRef" type="button" title="Rileggi il nome RDS dalla stazione" aria-label="Rileggi il nome RDS">&#x21BB; RDS</button></div>
               <button class="btn sm favstar" id="favStar" aria-pressed="false"><svg class="i"><use href="#i-star"/></svg><span>Memorizza come preset</span></button>
             </div>
             <div class="seg" role="group" aria-label="Banda"><button id="bFM" aria-pressed="true">FM</button><button id="bAM" aria-pressed="false">AM</button></div>
@@ -741,7 +744,7 @@ body.hxon .hx{display:block}
           <div class="tune-row">
             <button class="btn" id="pvDn"><svg class="i"><use href="#i-prev"/></svg> Preset</button>
             <button class="btn" id="pvUp">Preset <svg class="i"><use href="#i-next"/></svg></button>
-            <div class="seg" role="group" aria-label="Audio"><button id="mSt" aria-pressed="true">Stereo</button><button id="mMo" aria-pressed="false">Mono</button></div>
+            <div class="seg sl-only" role="group" aria-label="Audio"><button id="mSt" aria-pressed="true">Stereo</button><button id="mMo" aria-pressed="false">Mono</button></div>
           </div>
           <form class="freq-in" id="freqForm"><input id="freqIn" inputmode="decimal" placeholder="101.5 oppure nome stazione" aria-label="Frequenza o nome della stazione"><button class="btn primary" type="submit">Vai</button></form>
         </div>
@@ -751,7 +754,7 @@ body.hxon .hx{display:block}
           <div class="navrow"><button class="btn sm" id="fvPrev"><svg class="i"><use href="#i-prev"/></svg> Indietro</button><button class="btn sm" id="fvNext">Avanti <svg class="i"><use href="#i-next"/></svg></button></div>
           <div class="list" id="favs"></div>
           <p class="hint" id="favHint">Nessun preset salvato. Sintonizza una stazione e premi «Memorizza stazione».</p>
-          <p class="hint">Questi preset sono salvati nel bridge (fino a 30). L'amplificatore non permette di scrivere i suoi preset via S-Link: quelli si memorizzano solo dal pannello.</p>
+          <p class="hint sl-only">Questi preset sono salvati nel bridge (fino a 30). L'amplificatore non permette di scrivere i suoi preset via S-Link: quelli si memorizzano solo dal pannello.</p>
           <details class="amppre"><summary>Preset dell'amplificatore (sola lettura)</summary>
             <div style="margin-bottom:10px"><button class="btn sm" id="readPre">Leggi dall'amplificatore</button></div>
             <div class="seg" id="bankSeg" role="group" aria-label="Banco" style="margin-bottom:12px"></div>
@@ -762,7 +765,7 @@ body.hxon .hx{display:block}
         </div>
 
         <div class="card needs-on">
-          <h2>Stazioni FM <span class="sp"></span><button id="scanBtn">Cerca stazioni</button></h2>
+          <h2>Stazioni FM <span class="sp"></span><button id="scanBtn" class="sl-only">Cerca stazioni</button></h2>
           <div class="navrow"><button class="btn sm" id="stPrev"><svg class="i"><use href="#i-prev"/></svg> Indietro</button><button class="btn sm" id="stNext">Avanti <svg class="i"><use href="#i-next"/></svg></button></div>
           <div class="list" id="stations"></div>
           <div class="progress" id="scanProg"><span id="scanProgT">Scansione in corso…</span><div class="bar"></div></div>
@@ -785,10 +788,11 @@ body.hxon .hx{display:block}
           <div class="sf-now" id="sfNow"><div><b id="sfNowT">—</b><span id="sfNowS"></span></div></div>
           <div class="seg sf-tabs" id="sfTabs" role="tablist" aria-label="Categoria campi sonori"></div>
           <div class="sf-list" id="sfList"></div>
-          <p class="hint">Il campo sonoro è memorizzato dall'amplificatore per ogni ingresso. I numeri sono verificati sull'STR-DA50ES; i nomi vengono dalla tabella pubblica hifi-remote e possono differire.</p>
+          <p class="hint rs-only">Numeri e nomi vengono dalla specifica RS-232C di Sony e da modelli più recenti: quali campi esistono dipende dall'apparecchio. Equalizzatore, livelli e altoparlanti non si possono leggere né regolare via RS-232C.</p>
+          <p class="hint sl-only">Il campo sonoro è memorizzato dall'amplificatore per ogni ingresso. I numeri sono verificati sull'STR-DA50ES; i nomi vengono dalla tabella pubblica hifi-remote e possono differire.</p>
         </div>
 
-        <div class="card needs-on">
+        <div class="card needs-on sl-only">
           <h2>Equalizzatore <span class="sp"></span><button id="eqFlat">Azzera</button><button id="eqRead">Aggiorna</button></h2>
           <div class="seg" id="eqSeg" role="group" aria-label="Canali" style="margin-bottom:12px"><button data-p="0" aria-pressed="true">Frontali</button><button data-p="2" aria-pressed="false">Posteriori</button></div>
           <div class="eqwrap"><svg class="eq" id="eqSvg" viewBox="0 0 600 300" role="img" aria-label="Curva dell'equalizzatore"></svg></div>
@@ -796,13 +800,13 @@ body.hxon .hx{display:block}
           <p class="hint" id="eqHint">I posteriori richiedono il campo sonoro attivo.</p>
         </div>
 
-        <div class="card needs-on">
+        <div class="card needs-on sl-only">
           <h2>Livelli surround <span class="sp"></span><button id="lvRead">Aggiorna</button></h2>
           <div id="levels"></div>
           <p class="hint" id="lvHint"></p>
         </div>
 
-        <div class="card needs-on" id="spkCard">
+        <div class="card needs-on sl-only" id="spkCard">
           <h2>Altoparlanti <span class="sp"></span><button id="spkRead">Aggiorna</button></h2>
           <dl class="kv" id="spkKv"></dl>
           <p class="hint" id="spkHint"></p>
@@ -823,15 +827,15 @@ body.hxon .hx{display:block}
     <section class="tab" id="tab-stats" role="tabpanel">
       <div class="grid two">
         <div class="card"><h2>Sistema</h2><dl class="kv" id="stSys"></dl>
-          <div class="row" id="slpRow" style="margin-top:12px" hidden><button class="btn sm danger" id="devSleep" type="button">Spegni</button></div>
+          <div class="row sl-only" id="slpRow" style="margin-top:12px" hidden><button class="btn sm danger" id="devSleep" type="button">Spegni</button></div>
           <p class="hint">Sensore interno del chip: indica la temperatura del silicio, non quella dell'ambiente.</p></div>
         <div class="card"><h2>WiFi</h2><dl class="kv" id="stWifi"></dl></div>
         <div class="card"><h2>Connessioni</h2><dl class="kv" id="stConn"></dl></div>
         <div class="card"><h2>Interfacce e funzioni</h2><dl class="kv" id="stSvc"></dl></div>
         <div class="card"><h2>Registro e tempi d’uso</h2><dl class="kv" id="stLog"></dl><div class="usage" id="stUsage"></div>
           <div class="row" style="margin-top:12px"><button class="btn sm" id="opOpen" type="button">Apri il registro</button><button class="btn sm" id="opResetA" type="button">Azzera i tempi</button></div></div>
-        <div class="card"><h2>Bus S-Link</h2><dl class="kv" id="stBus"></dl></div>
-        <div class="card"><h2>Dispositivi S-Link</h2><dl class="kv" id="stDev"></dl></div>
+        <div class="card sl-only"><h2>Bus S-Link</h2><dl class="kv" id="stBus"></dl></div>
+        <div class="card sl-only"><h2>Dispositivi S-Link</h2><dl class="kv" id="stDev"></dl></div>
         <div class="card span2"><h2>Energia</h2><dl class="kv" id="stPow"></dl></div>
         <p class="hint span2">Aggiornato ogni 3 secondi, solo mentre questa scheda è aperta.</p>
       </div>
@@ -917,9 +921,14 @@ body.hxon .hx{display:block}
         </div>
         <div class="card">
           <h2>Dispositivo</h2>
+          <div class="set"><div class="t"><b>Collegamento all’amplificatore</b><span>S-Link (jack Control A1, predefinito) oppure la porta RS-232C, con un convertitore di livello (MAX3232)</span></div><select class="cp" id="protoSel" aria-label="Collegamento all’amplificatore"><option value="SLINK">S-Link</option><option value="RS232">RS-232C</option></select></div>
+          <div class="set rs-only"><div class="t"><b>Pin RS-232C</b><span>GPIO di trasmissione (TX) e di ricezione (RX) verso il convertitore di livello: mai direttamente alla porta</span></div><form class="row" id="rsPinForm"><input class="cp" id="rsTx" type="number" min="0" max="60" style="width:72px" aria-label="GPIO TX"><input class="cp" id="rsRx" type="number" min="0" max="60" style="width:72px" aria-label="GPIO RX"><button class="btn sm" type="submit">Salva</button></form></div>
+          <div class="set rs-only"><div class="t"><b>Modalità broadcast</b><span>L’amplificatore invia da sé i cambiamenti e non viene interrogato di continuo. Da spento, o se non accetta la modalità, si torna alle interrogazioni periodiche</span></div><button class="sw" role="switch" aria-checked="false" id="swRsBc" aria-label="Modalità broadcast"></button></div>
+          <div class="set rs-only"><div class="t"><b>Scala del volume</b><span>I valori in dB che corrispondono a 0 e a 10 sulla manopola</span></div><form class="row" id="rsRangeForm"><input class="cp" id="rsMin" type="number" min="-127" max="23" style="width:78px" aria-label="dB minimo"><input class="cp" id="rsMax" type="number" min="-126" max="24" style="width:78px" aria-label="dB massimo"><button class="btn sm" type="submit">Salva</button></form></div>
           <div class="set"><div class="t"><b>Ora del dispositivo</b><span id="devTimeTxt">—</span></div><button class="btn sm" id="timeSync">Sincronizza l’ora</button></div>
           <div class="set"><div class="t"><b>Riavvia il dispositivo</b><span>Riavvio software, un secondo; la pagina si ricollega da sola</span></div><button class="btn sm" id="devReboot">Riavvia</button></div>
-          <div class="set"><div class="t"><b>Spegnimento</b><span>Abilita il pulsante «Spegni» nelle statistiche. La scheda si risveglia quando c’è traffico sul bus S-Link; da spenta il portale non risponde. Deep sleep consuma meno e perde il primo messaggio; Light sleep si risveglia subito e consuma di più</span></div><select class="cp" id="slpSel" aria-label="Spegnimento"><option value="OFF">Disabilitato</option><option value="DEEP">Deep sleep</option><option value="LIGHT">Light sleep</option></select></div>
+          <div class="set"><div class="t"><b>Spegnimento</b><span>Abilita il pulsante «Spegni» nelle statistiche. La scheda si risveglia quando c’è traffico sul bus S-Link (con RS-232C: dal pin di risveglio); da spenta il portale non risponde. Deep sleep consuma meno e perde il primo messaggio; Light sleep si risveglia subito e consuma di più</span></div><select class="cp" id="slpSel" aria-label="Spegnimento"><option value="OFF">Disabilitato</option><option value="DEEP">Deep sleep</option><option value="LIGHT">Light sleep</option></select></div>
+          <div class="set rs-only"><div class="t"><b>Pin di risveglio</b><span>GPIO che, portato a massa, risveglia la scheda: uscita trigger 12 V dell’amplificatore tramite optoisolatore, oppure un pulsante. Vuoto = nessuno</span></div><form class="row" id="wakeForm"><input class="cp" id="wakeGpio" type="number" min="0" max="60" style="width:72px" aria-label="GPIO di risveglio"><button class="btn sm" type="submit">Salva</button></form></div>
         </div>
         <div class="card">
           <h2>Registro operazioni</h2>
@@ -1228,6 +1237,19 @@ if (BLEMODE) document.body.classList.add('ble');
 /* ---------------- i18n: the Italian text is the key; rows are [it, en, fr, de, es] ---------------- */
 const LANGS = [['it', 'Italiano'], ['en', 'English'], ['fr', 'Français'], ['de', 'Deutsch'], ['es', 'Español']];
 const TRX = [
+  ["Apparecchi", "Units", "Appareils", "Geräte", "Aparatos"],
+  ["Spegne le tre zone dell'amplificatore", "Turns off the three zones of the amplifier", "Éteint les trois zones de l'amplificateur", "Schaltet die drei Zonen des Verstärkers aus", "Apaga las tres zonas del amplificador"],
+  ["Numeri e nomi vengono dalla specifica RS-232C di Sony e da modelli più recenti: quali campi esistono dipende dall'apparecchio. Equalizzatore, livelli e altoparlanti non si possono leggere né regolare via RS-232C.", "Numbers and names come from Sony’s RS-232C specification and from later models: which fields exist depends on the unit. Equalizer, levels and speakers cannot be read or set over RS-232C.", "Numéros et noms viennent de la spécification RS-232C de Sony et de modèles plus récents : les champs disponibles dépendent de l’appareil. Égaliseur, niveaux et enceintes ne sont ni lisibles ni réglables par RS-232C.", "Nummern und Namen stammen aus Sonys RS-232C-Spezifikation und von neueren Modellen: welche Felder es gibt, hängt vom Gerät ab. Equalizer, Pegel und Lautsprecher lassen sich über RS-232C weder lesen noch einstellen.", "Los números y nombres provienen de la especificación RS-232C de Sony y de modelos posteriores: los campos disponibles dependen del aparato. El ecualizador, los niveles y los altavoces no se pueden leer ni ajustar por RS-232C."],
+  ["Collegamento all’amplificatore", "Link to the amplifier", "Liaison avec l’amplificateur", "Verbindung zum Verstärker", "Conexión con el amplificador"],
+  ["S-Link (jack Control A1, predefinito) oppure la porta RS-232C, con un convertitore di livello (MAX3232)", "S-Link (Control A1 jack, default) or the RS-232C port, through a level converter (MAX3232)", "S-Link (prise Control A1, par défaut) ou le port RS-232C, avec un convertisseur de niveau (MAX3232)", "S-Link (Control-A1-Buchse, Standard) oder die RS-232C-Schnittstelle über einen Pegelwandler (MAX3232)", "S-Link (conector Control A1, predeterminado) o el puerto RS-232C, con un convertidor de nivel (MAX3232)"],
+  ["Pin RS-232C", "RS-232C pins", "Broches RS-232C", "RS-232C-Pins", "Pines RS-232C"],
+  ["GPIO di trasmissione (TX) e di ricezione (RX) verso il convertitore di livello: mai direttamente alla porta", "Transmit (TX) and receive (RX) GPIOs towards the level converter: never straight to the port", "GPIO d’émission (TX) et de réception (RX) vers le convertisseur de niveau : jamais directement au port", "Sende- (TX) und Empfangs-GPIO (RX) zum Pegelwandler: niemals direkt an die Schnittstelle", "GPIO de transmisión (TX) y recepción (RX) hacia el convertidor de nivel: nunca directamente al puerto"],
+  ["Scala del volume", "Volume scale", "Échelle de volume", "Lautstärkeskala", "Escala de volumen"],
+  ["I valori in dB che corrispondono a 0 e a 10 sulla manopola", "The dB values that 0 and 10 on the knob stand for", "Les valeurs en dB correspondant à 0 et 10 sur le bouton", "Die dB-Werte, die 0 und 10 auf dem Regler entsprechen", "Los valores en dB que corresponden a 0 y 10 en el mando"],
+  ["dB minimo", "Minimum dB", "dB minimum", "Minimale dB", "dB mínimo"],
+  ["dB massimo", "Maximum dB", "dB maximum", "Maximale dB", "dB máximo"],
+  ["Volume non ancora letto dall'amplificatore.", "Volume not read from the amplifier yet.", "Volume pas encore lu sur l'amplificateur.", "Lautstärke noch nicht vom Verstärker gelesen.", "Volumen aún no leído del amplificador."],
+  ["{d} dB, letto dall'amplificatore · limite di sicurezza {v}", "{d} dB, read from the amplifier · safety limit {v}", "{d} dB, lu sur l'amplificateur · limite de sécurité {v}", "{d} dB, vom Verstärker gelesen · Sicherheitsgrenze {v}", "{d} dB, leído del amplificador · límite de seguridad {v}"],
   ['Connessione…', 'Connecting…', 'Connexion…', 'Verbindung…', 'Conectando…'],
   ['Modalità demo', 'Demo mode', 'Mode démo', 'Demo-Modus', 'Modo demo'],
   ['Connesso', 'Connected', 'Connecté', 'Verbunden', 'Conectado'],
@@ -1703,7 +1725,10 @@ const TRX = [
   ['Spegni', 'Switch off', 'Éteindre', 'Ausschalten', 'Apagar'],
   ['Spegnimento', 'Switching off', 'Extinction', 'Ausschalten', 'Apagado'],
   ['Disabilitato', 'Disabled', 'Désactivé', 'Deaktiviert', 'Desactivado'],
-  ['Abilita il pulsante «Spegni» nelle statistiche. La scheda si risveglia quando c’è traffico sul bus S-Link; da spenta il portale non risponde. Deep sleep consuma meno e perde il primo messaggio; Light sleep si risveglia subito e consuma di più', 'Enables the “Switch off” button in the statistics. The board wakes up when there is traffic on the S-Link bus; while off, the portal does not answer. Deep sleep uses less and loses the first message; light sleep wakes at once and uses more', 'Active le bouton « Éteindre » dans les statistiques. La carte se réveille quand il y a du trafic sur le bus S-Link ; éteinte, le portail ne répond pas. Le deep sleep consomme moins et perd le premier message ; le light sleep se réveille aussitôt et consomme plus', 'Aktiviert die Schaltfläche „Ausschalten“ in der Statistik. Das Board wacht auf, wenn auf dem S-Link-Bus Verkehr ist; ausgeschaltet antwortet das Portal nicht. Deep Sleep braucht weniger und verliert die erste Nachricht; Light Sleep wacht sofort auf und braucht mehr', 'Activa el botón «Apagar» en las estadísticas. La placa se despierta cuando hay tráfico en el bus S-Link; apagada, el portal no responde. Deep sleep consume menos y pierde el primer mensaje; light sleep se despierta al instante y consume más'],
+  ['Abilita il pulsante «Spegni» nelle statistiche. La scheda si risveglia quando c’è traffico sul bus S-Link (con RS-232C: dal pin di risveglio); da spenta il portale non risponde. Deep sleep consuma meno e perde il primo messaggio; Light sleep si risveglia subito e consuma di più', 'Enables the “Switch off” button in the statistics. The board wakes when there is traffic on the S-Link bus (with RS-232C: from the wake-up pin); while off the portal does not answer. Deep sleep uses less power and loses the first message; Light sleep wakes at once and uses more', 'Active le bouton « Éteindre » dans les statistiques. La carte se réveille lorsqu’il y a du trafic sur le bus S-Link (avec RS-232C : par la broche de réveil) ; éteinte, le portail ne répond pas. Le deep sleep consomme moins et perd le premier message ; le light sleep se réveille aussitôt et consomme plus', 'Aktiviert die Schaltfläche „Ausschalten“ in der Statistik. Das Board wacht bei Datenverkehr auf dem S-Link-Bus auf (mit RS-232C: über den Aufweck-Pin); ausgeschaltet antwortet das Portal nicht. Deep Sleep verbraucht weniger und verliert die erste Nachricht; Light Sleep wacht sofort auf und verbraucht mehr', 'Activa el botón «Apagar» en las estadísticas. La placa se despierta cuando hay tráfico en el bus S-Link (con RS-232C: por el pin de activación); apagada, el portal no responde. Deep sleep consume menos y pierde el primer mensaje; Light sleep despierta enseguida y consume más'],
+  ['Pin di risveglio', 'Wake-up pin', 'Broche de réveil', 'Aufweck-Pin', 'Pin de activación'],
+  ['GPIO che, portato a massa, risveglia la scheda: uscita trigger 12 V dell’amplificatore tramite optoisolatore, oppure un pulsante. Vuoto = nessuno', 'GPIO that wakes the board when pulled to ground: the amplifier’s 12 V trigger output through an optocoupler, or a button. Empty = none', 'GPIO qui réveille la carte lorsqu’il est mis à la masse : sortie trigger 12 V de l’amplificateur via un optocoupleur, ou un bouton. Vide = aucun', 'GPIO, der das Board aufweckt, wenn er auf Masse gezogen wird: 12-V-Triggerausgang des Verstärkers über einen Optokoppler oder ein Taster. Leer = keiner', 'GPIO que despierta la placa al llevarlo a masa: salida trigger de 12 V del amplificador mediante un optoacoplador, o un pulsador. Vacío = ninguno'],
+  ['GPIO di risveglio', 'Wake-up GPIO', 'GPIO de réveil', 'Aufweck-GPIO', 'GPIO de activación'],
   ['Spegnere il dispositivo?', 'Switch the device off?', 'Éteindre l’appareil ?', 'Gerät ausschalten?', '¿Apagar el dispositivo?'],
   ['Il portale e tutte le interfacce non risponderanno finché il bus S-Link non risveglia la scheda (per esempio accendendo l’amplificatore).', 'The portal and every interface will not answer until the S-Link bus wakes the board (for instance by switching the amplifier on).', 'Le portail et toutes les interfaces ne répondront plus tant que le bus S-Link n’aura pas réveillé la carte (par exemple en allumant l’amplificateur).', 'Das Portal und alle Schnittstellen antworten nicht, bis der S-Link-Bus das Board weckt (zum Beispiel durch Einschalten des Verstärkers).', 'El portal y todas las interfaces no responderán hasta que el bus S-Link despierte la placa (por ejemplo, al encender el amplificador).'],
   ['Mette la scheda in sospensione (SLEEP NOW)', 'Puts the board to sleep (SLEEP NOW)', 'Met la carte en veille (SLEEP NOW)', 'Versetzt das Board in den Ruhezustand (SLEEP NOW)', 'Suspende la placa (SLEEP NOW)'],
@@ -2193,6 +2218,10 @@ const TRX = [
   ['Rifiutato dal router', 'Refused by the router', 'Refusé par le routeur', 'Vom Router abgelehnt', 'Rechazado por el router'],
 ];
 const I18N = { en: {}, fr: {}, de: {}, es: {} };
+TRX.push(
+  ['Modalità broadcast', 'Broadcast mode', 'Mode broadcast', 'Broadcast-Modus', 'Modo broadcast'],
+  ['L’amplificatore invia da sé i cambiamenti e non viene interrogato di continuo. Da spento, o se non accetta la modalità, si torna alle interrogazioni periodiche', 'The amplifier reports changes by itself and is not polled all the time. In standby, or if it does not accept the mode, periodic queries are used', 'L’amplificateur signale lui-même les changements et n’est pas interrogé en permanence. En veille, ou s’il n’accepte pas le mode, les interrogations périodiques reprennent', 'Der Verstärker meldet Änderungen selbst und wird nicht ständig abgefragt. Im Standby, oder wenn er den Modus nicht annimmt, wird wieder regelmäßig abgefragt', 'El amplificador envía los cambios por sí mismo y no se le consulta continuamente. En reposo, o si no acepta el modo, se vuelve a las consultas periódicas'],
+);
 TRX.forEach(r => ['en', 'fr', 'de', 'es'].forEach((l, i) => { I18N[l][r[0]] = r[i + 1]; }));
 const QS = k => { const m = new RegExp('[?&]' + k + '=([a-z]+)').exec(location.search); return m && m[1]; };
 let LANG = QS('lang') || store.get('lang', '');
@@ -2217,16 +2246,16 @@ function applyLang() {
 /* ---------------- model ---------------- */
 const S = { power: -1, mute: -1, in: -1, vol: -1, name: '', labels: {}, sf: -1, par: {}, eq: [[null,null,null],[null,null,null],[null,null,null]],
             tuner: null, presets: [], stations: [], favs: [], net: null, connected: false, cc: -1, itype: -1, snd: -1, idev: -1, sfp: -1, spk: -1, info: {} };
-const SOURCES = [
+let SOURCES = [
   { n: 'TUNER', c: 0x00, t: 'Tuner', i: 'tuner' }, { n: 'PHONO', c: 0x01, t: 'Phono', i: 'phono' }, { n: 'CD', c: 0x02, t: 'CD', i: 'cd' },
   /* the amp labels 03/04 both "MD/DAT" and 16/17 both "TV/LD": one button each, active for either code */
   { n: 'MD', c: 0x04, alt: [0x03], t: 'MD/DAT', i: 'md' }, { n: 'TAPE', c: 0x05, t: 'Tape', i: 'tape' },
   { n: 'VIDEO1', c: 0x10, t: 'Video 1', i: 'video' }, { n: 'VIDEO2', c: 0x11, t: 'Video 2', i: 'video' }, { n: 'VIDEO3', c: 0x12, t: 'Video 3', i: 'video' },
   { n: 'DVD', c: 0x15, alt: [0x19], t: 'DVD', i: 'dvd' }, { n: 'SAT', c: 0x16, alt: [0x17], t: 'SAT/TV', i: 'sat' } ];
-const SF_GROUPS = [
+let SF_GROUPS = [
   ['Cinema', [1, 2, 3, 4, 5, 6, 7, 8, 9]], ['Virtuali', [10, 11, 12, 13, 14, 15, 16, 17, 18]],
   ['Musica e ambienti', [19, 20, 21, 22, 23, 24, 25, 26, 27]], ['Altri', [28, 29]] ];
-const SF_NAMES = ['Off', 'Normal Pro Logic Surround', 'Cinema Studio A', 'Cinema Studio B', 'Cinema Studio C', 'Night Theater', 'Mono Movie',
+let SF_NAMES = ['Off', 'Normal Pro Logic Surround', 'Cinema Studio A', 'Cinema Studio B', 'Cinema Studio C', 'Night Theater', 'Mono Movie',
   'Stereo Movie', 'Multi Rear', 'Multi Dimensional', 'Virtual Theater A', 'Virtual Theater B', 'Virtual Theater C', 'Virtual Enhanced A',
   'Virtual Enhanced B', 'Virtual Semi-Multi Dimensional', 'Virtual Semi-Theater A', 'Virtual Semi-Theater B', 'Virtual Semi-Theater C',
   'Small Hall', 'Large Hall', 'Opera House', 'Jazz Club', 'Club/Disco', 'Church', 'Live House', 'Arena', 'Stadium', 'Game', 'Auto Format Decode'];
@@ -2272,6 +2301,32 @@ function confirmDlg(title, text, yes) {
 }
 const fmtF = f => (f / 100).toFixed(2);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
+/* RS-232C has its own input codes (15 LD, 16 TV, 17 SAT, 19 DVD, 20 multichannel) and sound field codes (Sony's protocol specification) */
+const SOURCES_SL = SOURCES, SF_GROUPS_SL = SF_GROUPS, SF_NAMES_SL = SF_NAMES;
+const SOURCES_RS = SOURCES_SL.filter(s => s.c < 0x15).concat([
+  { n: 'DVD', c: 0x19, t: 'DVD', i: 'dvd' }, { n: 'BD', c: 0x1B, t: 'BD', i: 'dvd' }, { n: 'SAT', c: 0x17, t: 'SAT', i: 'sat' },
+  { n: 'TV', c: 0x16, t: 'TV', i: 'sat' }, { n: 'MULTI', c: 0x20, t: 'Multi', i: 'cd' } ]);
+const SF_NAMES_RS = ['2ch Stereo', 'Auto Format Decode', 'Analog Direct', 'Normal Surround', 'Cinema Studio EX A', 'Cinema Studio EX B', 'Cinema Studio EX C',
+  'Semi-Cinema Studio EX A', 'Semi-Cinema Studio EX B', 'Semi-Cinema Studio EX C', 'Night Theater', 'Mono Movie', 'Stereo Movie', 'Headphone Theater',
+  'Virtual Multi Dimension', 'Virtual Multi Rear', 'Virtual Semi Multi Dimension', 'Virtual Enhanced Surround A', 'Virtual Enhanced Surround B',
+  'Small Hall', 'Large Hall', 'Opera House', 'Jazz Club', 'Disco/Club', 'Church', 'Live House', 'Arena', 'Stadium', 'Game', 'Virtual Matrix 6.1',
+  'Concert Hall A', 'Concert Hall B', 'Sports', 'AFD Auto', 'AFD Pro Logic', 'AFD PLII Movie', 'AFD PLII Music', 'AFD Neo:6 Cinema', 'AFD Neo:6 Music',
+  'AFD Multi Stereo', 'Multi In 1 Direct', 'Multi In 2 Direct', 'AFD PLII Game', 'AFD PLIIx Movie', 'AFD PLIIx Music', 'AFD PLIIx Game'];
+const SF_GROUPS_RS = [
+  ['Cinema', [4, 5, 6, 7, 8, 9, 10, 11, 12]], ['Virtuali', [14, 15, 16, 17, 18, 29]],
+  ['Musica e ambienti', [19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 30, 31, 32]], ['Altri', [0, 1, 2, 3, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45]] ];
+const isRs = () => S.proto === 1;
+/* commands that exist on S-Link only: the automatic reads of the page must not send them over RS-232C */
+const SLINK_ONLY = /^([0-9A-F]{2}( |$)|(EQ|EQCURVE|REAR|SUB|BAL|DRC|LFE|INPUTS|SETUP|NAME|FMSCAN)\b)/i;
+function applyProto(p) {
+  p = p === 1 ? 1 : 0;
+  if (p === (S.proto || 0)) return;
+  S.proto = p;
+  document.body.classList.toggle('rs', p === 1);
+  SOURCES = p ? SOURCES_RS : SOURCES_SL; SF_GROUPS = p ? SF_GROUPS_RS : SF_GROUPS_SL; SF_NAMES = p ? SF_NAMES_RS : SF_NAMES_SL;
+  sfGrp = 0; sfBuilt = -1; sfSeen = null;
+  buildSources();
+}
 function srcActive(s) { return S.in === s.c || (s.alt && s.alt.includes(S.in)); }
 
 /* ---------------- transport ---------------- */
@@ -2288,7 +2343,7 @@ let rdsAt = 0, rdsLastF = 0, rdsFAt = 0;
 /* RDS name: the tuner never pushes it, ask (NAME retries for a few seconds) once per tuned FM frequency, but only when the tuner has stopped on
  * the station (not while scanning, and not in the first 1.5 s after the frequency changed): each ask is interrupted by the next command. */
 function rdsMaybe(force) {
-  const tu = S.tuner; if (DEMO || !tu) return;
+  const tu = S.tuner; if (DEMO || !tu || isRs()) return;
   if (tu.f !== rdsLastF) { rdsLastF = tu.f; rdsFAt = Date.now(); }
   if (S.power === 1 && S.in === 0 && tu.band === 'FM' && !tu.name && tu.f && !tu.scan && rdsNone !== tu.f && Date.now() - rdsFAt > 1500 && (rdsAsked !== tu.f || Date.now() - rdsAt > 20000)) {
     rdsAsked = tu.f; rdsAt = Date.now(); cmd('NAME', { auto: true });
@@ -2305,7 +2360,7 @@ let userAt = 0, userLine = '', busyRetry = 0, infoAt = 0;                       
  * line) plus BUS_GAP for the amplifier's reply; the click is shown as queued meanwhile. Every error reply then belongs to the command sent last.
  * Commands of the device itself (settings, diagnostics) do not touch the bus and go out at once. */
 const BUS_GAP = 600, BUS_MAXWAIT = 4000;
-const LOCAL_CMD = /^(VOLCFG|UITITLE|DECODE|LOOPBACK|PAD|WIFIPWR|CFG|HELP|NET|NAME|OTA|SLEEP)\b/i;     /* NAME (RDS) is a slow read that never errors with 0F: it does not hold the queue */
+const LOCAL_CMD = /^(VOLCFG|UITITLE|DECODE|LOOPBACK|PAD|WIFIPWR|CFG|HELP|NET|NAME|OTA|SLEEP|PROTO|RS232)\b/i;     /* NAME (RDS) is a slow read that never errors with 0F: it does not hold the queue */
 let busQ = [], busTimer = null, busAt = 0, busSentAt = 0, busPend = 0, busUser = false;   /* busAt: last completion; busPend: sent, not yet completed */
 /* Compound commands of the device (STATUS, SETUP, MODEL, INPUTS ...) send many frames, and some of them are answered with "error" BY DESIGN (a code the
  * amplifier does not have, a tuner that is not selected): those errors must not be shown as "Comando non supportato" for the click. busFifo remembers, in the
@@ -2355,6 +2410,7 @@ function cmd(line, opts) {
   opts = opts || {};
   if (!opts.auto) { userAt = Date.now(); userLine = line; }
   if (opts.ack) ackUntil = Date.now() + 5000;
+  if (opts.auto && isRs() && SLINK_ONLY.test(line.trim())) return true;
   if (DEMO) { log('me', '> ' + maskLine(line)); demoCmd(line); return true; }
   if (ws && ws.readyState === 1) {
     if (LOCAL_CMD.test(line.trim())) { wsSend(line); return true; }
@@ -2600,6 +2656,7 @@ function onMsg(d) {
     let j; try { j = JSON.parse(d); } catch (e) { return; }
     if (j.t === 'state') {
       if (!linkReady && S.connected) { linkReady = true; setConn(true, 'Connesso'); }
+      applyProto(j.proto); S.db = j.db;
       Object.assign(S, { power: j.power, mute: j.mute, in: j.in, video: j.video, vol: j.vol10 >= 0 ? j.vol10 / 10 : j.vol, name: j.name, labels: j.labels || {}, sf: j.sf, par: j.par || {}, eq: j.eq || S.eq, tuner: j.tuner,
         cc: j.cc ?? -1, itype: j.itype ?? -1, snd: j.snd ?? -1, idev: j.idev ?? -1, sfp: j.sfp ?? -1, spk: j.spk ?? -1, info: j.info || {} }); render();
       /* the amp name and the source labels are only sent on request: ask once when the amp is on and they are missing */
@@ -2614,7 +2671,7 @@ function onMsg(d) {
     else if (j.t === 'presets') { S.presets = j.presets || []; renderPresets(); }
     else if (j.t === 'stations') { S.stations = j.stations || []; renderStations(); renderTicks(); }
     else if (j.t === 'favs') { S.favs = j.favs || []; favSig = ''; renderFavs(); }
-    else if (j.t === 'net') { S.net = j; renderNet(); }
+    else if (j.t === 'net') { S.net = j; applyProto(j.proto); renderNet(); }
     else if (j.t === 'stats') renderStats(j);
     else if (j.t === 'tasks') renderTasks(j);
     else if (j.t === 'clients') renderClients(j);
@@ -2713,8 +2770,7 @@ function log(cls, txt) {
 }
 
 /* ---------------- rendering ---------------- */
-function buildStatic() {
-  buildKnob();
+function buildSources() {
   $('#sources').innerHTML = SOURCES.map(s => '<button class="src ' + (s.c >= 0x10 ? 'vid' : 'aud') + '" data-n="' + s.n + '" aria-pressed="false"><span class="tg"></span>' + icon(s.i) + '<span><b>' + s.t + '</b><small></small></span></button>').join('');
   /* audio-only inputs (00-05) change only the audio. A video input changes only the picture while the audio comes from an audio-only input
    * (the amp keeps the video when an audio-only input is selected after it); tapped again, or when the audio is already on a video input, it takes both. */
@@ -2723,6 +2779,10 @@ function buildStatic() {
     if (sv.c >= 0x10 && S.in >= 0 && S.in <= 0x05 && !(S.video === sv.c || (sv.alt && sv.alt.includes(S.video)))) cmd('INPUT AV ' + hex2(S.in) + ' ' + b.dataset.n, { ack: true });
     else cmd('INPUT ' + b.dataset.n);
   });
+}
+function buildStatic() {
+  buildKnob();
+  buildSources();
   renderChips();
   renderSf();
   $('#levels').innerHTML = LEVELS.map(l => '<div class="lv na" data-k="' + l.k + '"><label for="lv-' + l.k + '">' + tr(l.t) + '</label><input type="range" class="bipolar" id="lv-' + l.k + '" min="' + (l.min ?? -10) + '" max="' + (l.max ?? 10) + '" step="1" value="0"><output>—</output></div>').join('') +
@@ -2927,7 +2987,8 @@ function drawKnob(v, unknown) {
 }
 /* the amp's pot is logarithmic: the first few motor steps from the minimum already give audible volume, so move in
  * single steps there (one step = the smallest the motor can do) and in bigger ones higher up */
-function volStep() { const p = S.vol; return p < 0 ? 2 : p < 8 ? 1 : p < 20 ? 2 : 6; }
+function volStep() { const p = S.vol; if (isRs()) return 2;      /* two half-dB steps */
+  return p < 0 ? 2 : p < 8 ? 1 : p < 20 ? 2 : 6; }
 function renderVol() {
   const r = $('#vol'); if (!r._drag) {
     if (S.vol >= 0) { r.value = S.vol / 10; paintRange(r); } else { r.value = 0; paintRange(r); }
@@ -2939,7 +3000,7 @@ function renderVol() {
   const ut = $('#kUnkTxt'); if (ut) ut.textContent = tr(cal ? 'calibrazione…' : 'non calibrato').toUpperCase();
   const cb = $('#volCal');
   let cbar = $('#calBar'); if (cal && !cbar) { cbar = document.createElement('div'); cbar.id = 'calBar'; cbar.className = 'calbar'; $('#volNote').after(cbar); } else if (!cal && cbar) cbar.remove();
-  const v = S.vol; $('#volNum').textContent = v >= 0 ? (r._drag ? (+r.value).toFixed(1) : fmtVol(v)) : (cal ? '…' : '--'); $('#volApprox').style.display = v >= 0 ? '' : 'none';
+  const v = S.vol; $('#volNum').textContent = v >= 0 ? (r._drag ? (+r.value).toFixed(1) : fmtVol(v)) : (cal ? '…' : '--'); $('#volApprox').style.display = v >= 0 && !isRs() ? '' : 'none';
   /* amplifier off (or state unknown): the volume cannot be changed at all - knob, + / -, preset buttons, the header's + / - and the keys */
   const vOn = S.power === 1;
   $('.vol-ctl').inert = !vOn; $('#volChips').inert = !vOn; $('#mvUp').inert = !vOn; $('#mvDn').inert = !vOn; $('#knob').setAttribute('aria-disabled', !vOn);
@@ -2948,7 +3009,7 @@ function renderVol() {
   cb.classList.toggle('icon', known); cb.hidden = false; cb.disabled = cal || !vOn;
   cb.innerHTML = known ? '<svg class="i"><use href="#i-refresh"/></svg>' : esc(tr(cal ? 'Calibrazione in corso…' : 'Calibra'));
   cb.title = tr(known ? 'Ripeti la calibrazione' : 'Calibra'); cb.setAttribute('aria-label', cb.title);
-  $('#volNote').textContent = v >= 0 && !cal ? tr('Stima (0 = minimo, 10 = massimo) · limite di sicurezza {v}', { v: fmtVol(volLimit) }) : tr(cal ? 'Calibrazione in corso: la manopola motorizzata sta andando al minimo…' : 'Posizione sconosciuta: calibra portando la manopola al minimo.');
+  $('#volNote').textContent = isRs() ? (S.db === undefined ? tr("Volume non ancora letto dall'amplificatore.") : tr("{d} dB, letto dall'amplificatore · limite di sicurezza {v}", { d: (+S.db).toFixed(1), v: fmtVol(volLimit) })) : v >= 0 && !cal ? tr('Stima (0 = minimo, 10 = massimo) · limite di sicurezza {v}', { v: fmtVol(volLimit) }) : tr(cal ? 'Calibrazione in corso: la manopola motorizzata sta andando al minimo…' : 'Posizione sconosciuta: calibra portando la manopola al minimo.');
   $('#mvNum').textContent = v >= 0 ? fmtVol(v) : '--'; $('#mvFill').style.width = (v >= 0 ? v : 0) + '%';
 }
 /* Fixed-volume buttons follow the safety limit: fractions of it, never above 75 % (rounding that would pass it goes down), so
@@ -3086,7 +3147,7 @@ function renderSound() {
   renderSf();
   $('#sfOn').setAttribute('aria-pressed', sfOn); $('#sfOff').setAttribute('aria-pressed', S.sf === 0);
   $('#sfNow').classList.toggle('on', sfOn);
-  $('#sfNowT').textContent = S.sf < 0 ? tr('Stato sconosciuto') : sfOn ? tr('Campo {n} · {name}', { n: S.sf, name: SF_NAMES[S.sf] }) : tr('Campo sonoro spento');
+  $('#sfNowT').textContent = S.sf < 0 ? tr('Stato sconosciuto') : sfOn ? tr('Campo {n} · {name}', { n: S.sf, name: SF_NAMES[S.sf] || '' }) : tr('Campo sonoro spento');
   $('#sfNowS').textContent = S.sf < 0 ? tr('Premi «Aggiorna» in alto per leggere lo stato.') : sfOn ? tr("Attivo sull'ingresso corrente.") : tr('Scegli un campo per attivarlo. Da spento restano disponibili solo EQ frontale, LFE e compressione dinamica.');
   /* levels: rear / sub / balance exist only with a field on; the centre channel answers "unavailable" on this setup */
   LEVELS.forEach(l => {
@@ -3292,7 +3353,7 @@ const OPSRC_SHORT = ['Bus S-Link', 'USB', 'TCP', 'HTTP', 'Portale', 'Bluetooth',
 let OPL = null, opCats = 255, opSrc = 2047, opPer = 86400, opN = 400, opTimer = null;
 const fmtDur = sec => { sec = Math.round(sec); const d = Math.floor(sec / 86400), h = Math.floor(sec % 86400 / 3600), m = Math.floor(sec % 3600 / 60);
   return d ? d + ' g ' + h + ' h' : h ? h + ' h ' + String(m).padStart(2, '0') + ' min' : m ? m + ' min' : sec + ' s'; };
-function opInName(c) { if (c === 7) return tr('Digitale'); const x = SOURCES.find(q => q.c === c || (q.alt && q.alt.includes(c))); return x ? x.t : '0x' + c.toString(16).toUpperCase(); }
+function opInName(c) { if (c === 7) return tr('Digitale'); const x = SOURCES_SL.find(q => q.c === c || (q.alt && q.alt.includes(c))); return x ? x.t : '0x' + c.toString(16).toUpperCase(); }
 function opText(e) {
   const [, ty, a, v] = e;
   switch (ty) {
@@ -3552,8 +3613,11 @@ const allUrls = n => [...new Set([realUrl(n), n.ip && 'http://' + n.ip + '/', n.
 function renderNet() {
   const n = S.net; if (!n) return;
   const set = (id, v) => { const e = $(id); e.setAttribute('aria-checked', !!v); };
+  fieldSet($('#protoSel'), n.proto === 1 ? 'RS232' : 'SLINK');
+  fieldSet($('#wakeGpio'), n.wake >= 0 ? n.wake : '');
+  fieldSet($('#rsTx'), n.rsTx ?? ''); fieldSet($('#rsRx'), n.rsRx ?? ''); fieldSet($('#rsMin'), n.rsMin ?? -92); fieldSet($('#rsMax'), n.rsMax ?? 0);
   fieldSet($('#slpSel'), ['OFF', 'DEEP', 'LIGHT'][n.sleep || 0]); $('#slpRow').hidden = !n.sleep;
-  set('#swBle', n.ble); set('#swWeb', n.web); set('#swApp', n.app); set('#swEco', n.eco); set('#swSlke', n.slke); set('#swSlkeTx', n.slkeTx); set('#swHttps', n.https); set('#swHue', n.hue);
+  set('#swRsBc', n.rsBc); set('#swBle', n.ble); set('#swWeb', n.web); set('#swApp', n.app); set('#swEco', n.eco); set('#swSlke', n.slke); set('#swSlkeTx', n.slkeTx); set('#swHttps', n.https); set('#swHue', n.hue);
   { const hn = $('#hueNameIn'), hm = $('#hueMaxIn'); fieldSet(hn, n.hueName || ''); fieldSet(hm, n.hueMax || 30);
     $('#hueSub').textContent = n.hue ? tr('Attiva: chiedi ad Alexa di cercare i dispositivi · luce «{n}»', { n: n.hueName || 'Amplificatore' }) : tr("L'amplificatore come luce: accensione = alimentazione, luminosità = volume (con un tetto)"); }
   { const mb = $('#mtrBox');
@@ -4356,6 +4420,8 @@ function demoCmd(line) {
   else if (a === 'PRESETS') { setTimeout(() => say('OK 10 presets read'), 800); return; }
   else if (a === 'STATUS' || a === 'EQ' || a === 'NET') { say('OK ' + a.toLowerCase() + ' requested'); }
   else if (a === 'ECO') { S.net.eco = b === 'OFF' ? 0 : 1; }
+  else if (a === 'PROTO') { if (b) { S.net.proto = b === 'RS232' ? 1 : 0; if (S.net.rsTx === undefined) Object.assign(S.net, { rsTx: 17, rsRx: 18, rsMin: -92, rsMax: 0 }); applyProto(S.net.proto); S.db = S.proto ? -35 : undefined; renderNet(); } say('OK PROTO ' + (b || '')); }
+  else if (a === 'RS232') { say('OK'); return; }
   else if (a === 'SLEEP') { if (b === 'NOW') say('OK sleep - demo mode, nothing happens'); else { S.net.sleep = b === 'DEEP' ? 1 : b === 'LIGHT' ? 2 : 0; renderNet(); say('OK SLEEP ' + b); } }
   else if (['DEV', 'REPEAT', 'GAP', 'DECODE', 'LOOPBACK', 'SLINK', 'LED', 'HTTPS', 'HUE', 'MATTER'].includes(a)) { say('OK ' + a.toLowerCase()); }
   else if (a === 'LINE') { say('LINE 1'); return; }
@@ -4941,6 +5007,11 @@ function initUiOptions() {
   $('#tApp').value = TITLE.app; $('#tPage').value = TITLE.page; $('#tPwa').value = TITLE.pwa; $('#tName').value = TITLE.name;
   $('#tName').oninput = () => { if ($('#tName').value.trim()) $('#tPwa').value = 'NAME'; };   /* typing a name selects it */
   $('#timeSync').onclick = () => syncTime(true);
+  $('#protoSel').onchange = () => { cmd('PROTO ' + $('#protoSel').value, { ack: true }); setTimeout(() => cmd('NET', { auto: true }), 900); };
+  $('#rsPinForm').onsubmit = e => { e.preventDefault(); cmd('RS232 PINS ' + (+$('#rsTx').value) + ' ' + (+$('#rsRx').value), { ack: true }); setTimeout(() => cmd('NET', { auto: true }), 900); };
+  $('#swRsBc').onclick = () => { cmd('RS232 BROADCAST ' + ($('#swRsBc').getAttribute('aria-checked') === 'true' ? 'OFF' : 'ON'), { ack: true }); setTimeout(() => cmd('NET', { auto: true }), 900); };
+  $('#rsRangeForm').onsubmit = e => { e.preventDefault(); cmd('RS232 RANGE ' + Math.round(+$('#rsMin').value) + ' ' + Math.round(+$('#rsMax').value), { ack: true }); setTimeout(() => cmd('NET', { auto: true }), 900); };
+  $('#wakeForm').onsubmit = e => { e.preventDefault(); const v = $('#wakeGpio').value.trim(); cmd('SLEEP WAKE ' + (v === '' ? 'OFF' : +v), { ack: true }); setTimeout(() => cmd('NET', { auto: true }), 900); };
   $('#slpSel').onchange = () => { cmd('SLEEP ' + $('#slpSel').value, { ack: true }); setTimeout(() => cmd('NET', { auto: true }), 900); };
   $('#devSleep').onclick = async () => {
     if (!await confirmDlg('Spegnere il dispositivo?', 'Il portale e tutte le interfacce non risponderanno finché il bus S-Link non risveglia la scheda (per esempio accendendo l’amplificatore).', 'Spegni')) return;

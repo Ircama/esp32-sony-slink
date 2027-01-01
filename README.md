@@ -251,6 +251,10 @@ first build); partition table in `partitions.csv` (two app slots of 1.9 MB for t
 `sdkconfig.defaults` delete the generated `sdkconfig.esp32s3` / `sdkconfig.esp32c3` / `sdkconfig.esp32c6` to regenerate them
 (they are git-ignored).
 
+## RS-232C instead of S-Link
+
+For amplifiers with a 9-pin RS-232C port: `PROTO RS232` or *Settings › Device › Link to the amplifier* (default: S-Link). It needs a level converter (MAX3232) on two GPIOs, **never a direct connection**. Power, volume (real dB), mute, inputs, sound fields, zones, tuner and presets work with the same commands, so the portal, MQTT, Hue and Matter do too. The FM scan works without signal levels and RDS names; switching off needs a wake-up pin (`SLEEP WAKE`). Equalizer, surround levels, speaker setup and live RDS names are S-Link only. **Not tried on an amplifier yet.** Wiring, commands and protocol: [`docs/RS232.md`](docs/RS232.md).
+
 ## Switching off
 
 The board can be put to sleep until there is traffic on the S-Link bus. It is **disabled by default**: choose the mode in *Settings › Device › Switching off* (or `SLEEP DEEP` / `SLEEP LIGHT`), then the **Switch off** button appears in *Statistics › System* (or `SLEEP NOW`). The button is hidden while switching off is disabled.
@@ -264,6 +268,7 @@ The board can be put to sleep until there is traffic on the S-Link bus. It is **
 - The wake-up is the bus pin going low, through the same wiring as usual ([`docs/WIRING.md`](docs/WIRING.md)); the internal pull-up stays on while asleep (with `PAD OD` an external one is needed). It is refused while the line is low, for instance with the amplifier unplugged from the mains.
 - Deep sleep needs a pin that can wake the chip: GPIO8 on the **ESP32-S3** is one. On other chips only some pins can (for instance GPIO 0-5 on the C3): `SLEEP NOW` says so, and light sleep works on any pin.
 - Light sleep is refused while Matter is on.
+- With **RS-232C** the bus is not used: the wake-up comes from the pin chosen with `SLEEP WAKE <gpio>` ([`docs/RS232.md`](docs/RS232.md)).
 - The figures are for the chip alone: the regulator and LEDs of a development board can draw much more. Not measured here.
 
 ## Philips Hue (Alexa)
@@ -429,6 +434,7 @@ outgoing frames.
 - [`docs/MCP.md`](docs/MCP.md): the MCP server for AI assistants (Claude Desktop / Code): setup, tools, resources, prompts, safety.
 - [`docs/MATTER.md`](docs/MATTER.md): the experimental Matter build (ESP32-S3): pairing with Google Home / Apple Home, commands, how to build it, what was and was not verified.
 - [`docs/MEMORY.md`](docs/MEMORY.md): the RAM of each chip measured on real boards, the Statistics card with the RAM of every interface, the `TASKS` command, and what was done for the ESP32-C3 (no PSRAM).
+- [`docs/RS232.md`](docs/RS232.md): the RS-232C link: wiring, commands, protocol tables, and what is known about the auto calibration results.
 - [`docs/WIRING.md`](docs/WIRING.md): hookup (MOSFET or direct), first test.
 - [`docs/ESP32-H2.md`](docs/ESP32-H2.md): the ESP32-H2 (no WiFi: USB serial + BLE only), what was checked about its power use, how to build it.
 - [`docs/INPUTS_AND_FRAMES.md`](docs/INPUTS_AND_FRAMES.md): inputs, format of all measured frames (radio, EQ, sound field, volume, power, mute), FM station list, calibration of the knob.

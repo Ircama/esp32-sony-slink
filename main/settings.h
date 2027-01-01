@@ -7,6 +7,12 @@ typedef struct {
     bool web;               /* web portal (HTTP + WebSocket) */
     bool app;               /* WiFi application interface: raw TCP console + MQTT bridge (Home Assistant discovery) */
     uint8_t sleep_mode;     /* switching the board off (power.h SLEEP_*): 0 disabled (default), 1 deep sleep, 2 light sleep */
+    uint8_t proto;          /* amplifier link: PROTO_SLINK (default) or PROTO_RS232 */
+    int8_t wake_gpio;       /* RS-232C: GPIO pulled low to end the sleep (12 V trigger via optocoupler, button), -1 = none (SLEEP WAKE) */
+    int8_t rs_tx, rs_rx;    /* RS-232C: UART pins towards the level converter (RS232 PINS) */
+    int8_t rs_dbmin, rs_dbmax; /* RS-232C: the dB values that 0 % and 100 % of the volume stand for (RS232 RANGE) */
+    bool rs_bcast;          /* RS-232C: broadcast mode (A0 62), the amplifier reports by itself and is not polled; default off */
+    uint8_t rs_poll;        /* RS-232C: seconds between the status queries (the amplifier never speaks first), 0 = off */
     bool eco;               /* low-power profile (default ON): WiFi max modem sleep, CPU 40-80 MHz, reduced TX power */
     char ssid[33];
     char pass[65];
@@ -46,6 +52,8 @@ typedef struct {
     uint8_t oplog_mask;     /* ... what is recorded (OPC_* bits of oplog.h; default all) */
     bool slinke_tx;         /* ... and they may send to the bus (otherwise the connection is a read-only monitor). OFF by default */
 } settings_t;
+
+enum { PROTO_SLINK = 0, PROTO_RS232 = 1 };
 
 extern settings_t g_set;
 #define NET_WANTED (g_set.web || g_set.app || g_set.slinke || g_set.hue)   /* something that needs the WiFi is on */

@@ -21,15 +21,16 @@ typedef struct {
 } slink_frame_t;
 
 int  slink_init(void);
-/* Send a frame. Returns 0 on success, -1 bad args, -2 line busy timeout */
+/* Send a frame. Returns 0 on success, -1 bad args, -2 line busy timeout, -3 line test active, -4 RS-232C selected */
 int  slink_send(const uint8_t *data, size_t len, int repeat);
 /* Wait up to timeout_ms for a received frame. */
 bool slink_receive(slink_frame_t *f, uint32_t timeout_ms);
 int slink_line_level(void);   /* 1 = idle/high, 0 = low */
 /* Sleep (power.c): wake-up when the bus pin goes low. 0 = armed. After a light sleep slink_sleep_resume_light() puts the receiver back. */
-int  slink_sleep_arm_deep(void);
-int  slink_sleep_arm_light(void);
-void slink_sleep_resume_light(bool woke);
+int  slink_sleep_arm_deep(int gpio);          /* the bus pin, or a wake-up pin of its own (RS-232C) */
+int  slink_sleep_arm_light(int gpio);
+void slink_sleep_resume_light(int gpio, bool woke);
+void slink_sleep_release(int gpio);           /* at start-up: the pin back from the sleep controller */
 int  slink_led_set(int gpio, bool invert);        /* gpio<0: off. LED on while line is low */
 int  slink_blink(int l1, int d1, int l2, int d2, int n);
 int  slink_level(int lvl);
